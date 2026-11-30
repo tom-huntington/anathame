@@ -8,6 +8,20 @@ Which combinator is specified infix `|comb`
 ```
 a |comb1 b c |comb2 d = comb2(comb1(a b c) d)
 ```
+| arity pattern | combinator  |
+| :---: | :---: |
+| 11.1 | b | b(f,g) = x -> g(f(x))    |
+| 21.2   | b₁ | b₁(f,g) = x y -> g(f(x, y)) |
+| 12.1 | s, σ | s(f,g) = x -> g(x, f(x)) |
+| 12.2 | d, δ | d(f,g) = x y -> g(x, f(y)) |
+| 112.1 | φ | φ(f,g,h) = x -> h(f(x),g(x)) |
+| 12.2 | ψ |  ψ(f,g) = x y -> g(f(x), f(x)) |
+| 112.2 | d₂ |  d₂(f,g,h) = x y -> h(f(x),g(y)) |
+| 22.2 | n, ν | n(f,g) = x y -> f(x,g(x,y)) |
+| 122.2 | x | x(f,g,h) = x y -> h(f(x),g(x,y))  | 
+| 212.2 | χ | χ(f,g,h) = x y -> h(f(x,y),g(y)) |
+| 222.2 | φ₁ |  φ₁(f,g,h) = x y -> h(f(x,y),g(x,y)) |
+
 
 `\` is an opening bracket with implicit closing bracket at current scope end.
 ```
