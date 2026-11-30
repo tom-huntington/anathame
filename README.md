@@ -1,15 +1,18 @@
 # Anathame
 
-A glyphless tacit array programming language.
+A glyphless tacit array programming language. Examples in tests/aoc.zig.
 
-Program tacitly using Lisp like syntax with implicit opening and closing brackets.
+Tacit programming using Lisp like syntax but with implicit opening and closing brackets.
 `|` is an closing bracket with implicit opening bracket at current scope start.
 Which combinator is specified infix `|comb`
 ```
 a |comb1 b c |comb2 d = comb2(comb1(a b c) d)
 ```
-| arity pattern | combinator  |
-| :---: | :---: |
+
+The diagrams at https://www.uiua.org/docs/combinators are most helpful. `|b` and `|b₁` are implicit. 
+
+| Arity pattern | Combinator  | Definition |
+| :--- | :---: | :--- |
 | 11.1 | b | b(f,g) = x -> g(f(x))    |
 | 21.2   | b₁ | b₁(f,g) = x y -> g(f(x, y)) |
 | 12.1 | s, σ | s(f,g) = x -> g(x, f(x)) |
@@ -42,6 +45,8 @@ One cannot do without `Mapaccum`, signature `(a -> b -> (a,c)) -> a -> [b] -> [c
 Building `a -> b -> (a,c)` tacitly is sometimes difficult so we have `~>` "coroutines"
 which can be inserted into a tacit expression computing `a -> b -> c` to yeild an intermediate result.
 `Recurse` a triadic HOF for structured recursion https://www.uiua.org/docs/recur.
+
+Partial application is comma `add,1` and binds to the trailing parameters.
 
 `->` is a lambda. The body can be a value expression (c sytnax is supported)
 or a tacit function expression (curried into a dyadic function).
