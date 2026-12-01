@@ -49,7 +49,12 @@ pub fn not(a: std.mem.Allocator, x: Value, _: Value) !Value {
     return unary(a, x, .not);
 }
 
-fn unary(a: std.mem.Allocator, x: Value, comptime op: enum { floor, abs, negate, not }) !Value {
+/// Uiua sign: -1, 0 or 1 by the sign of each element; NaN stays NaN.
+pub fn sign(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    return unary(a, x, .sign);
+}
+
+fn unary(a: std.mem.Allocator, x: Value, comptime op: enum { floor, abs, negate, not, sign }) !Value {
     if (x.tuple != null) return error.InvalidInput;
     const data = try a.alloc(f64, x.data.len);
     for (x.data, data) |item, *output| output.* = switch (op) {
@@ -57,6 +62,7 @@ fn unary(a: std.mem.Allocator, x: Value, comptime op: enum { floor, abs, negate,
         .abs => @abs(item),
         .negate => -item,
         .not => 1 - item,
+        .sign => if (std.math.isNan(item)) item else std.math.sign(item),
     };
     return .{ .data = data, .shape = try a.dupe(usize, x.shape) };
 }
