@@ -30,7 +30,7 @@ pub fn main(init: std.process.Init) !void {
     const is_test = args.len >= 2 and std.mem.eql(u8, args[1], "test");
     const is_eval = args.len >= 2 and std.mem.eql(u8, args[1], "eval");
     if ((!is_eval and !is_test) or args.len < (if (is_test) @as(usize, 4) else 3)) {
-        std.debug.print("Usage: anathame [--env NAME=value] eval <code> [first-value] [second-value]\n       anathame [--env NAME=value] test <code> [first-value] [second-value] <expected>\n       anathame [--env NAME=value] watch <file> [-x value | -X path] [-y value | -Y path]\n", .{});
+        std.debug.print("Usage: anathame [--env NAME=value] eval <code> [first-value] [second-value]\n       anathame [--env NAME=value] test <code> [first-value] [second-value] <expected>\n       anathame [--env NAME=value] watch <file> [-x value | -x:path path] [-y value | -y:path path]\n", .{});
         return error.InvalidArguments;
     }
     const input_end = if (is_test) args.len - 1 else args.len;
@@ -87,14 +87,14 @@ const WatchOptions = struct {
                 options.once = true;
                 continue;
             }
-            const flag = for ([_][]const u8{ "-x", "-X", "-y", "-Y" }) |f| {
+            const flag = for ([_][]const u8{ "-x", "-x:path", "-y", "-y:path" }) |f| {
                 if (std.mem.eql(u8, argument, f)) break f;
             } else null;
             if (flag) |f| {
                 index += 1;
                 if (index == args.len) return error.ExpectedFlagValue;
-                const input: Input = if (f[1] == 'X' or f[1] == 'Y') .{ .path = args[index] } else .{ .literal = args[index] };
-                if (f[1] == 'x' or f[1] == 'X') options.x = input else options.y = input;
+                const input: Input = if (f.len > 2) .{ .path = args[index] } else .{ .literal = args[index] };
+                if (f[1] == 'x') options.x = input else options.y = input;
             } else if (file == null) {
                 file = argument;
             } else return error.InvalidArguments;
@@ -122,7 +122,7 @@ const WatchOptions = struct {
 /// only ends that run.
 fn watch(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, raw_args: []const []const u8, args: []const []const u8) !void {
     const options = WatchOptions.parse(args) catch |err| {
-        std.debug.print("{s}\nUsage: anathame [--env NAME=value] watch <file> [-x value | -X path] [-y value | -Y path]\n", .{@errorName(err)});
+        std.debug.print("{s}\nUsage: anathame [--env NAME=value] watch <file> [-x value | -x:path path] [-y value | -y:path path]\n", .{@errorName(err)});
         std.process.exit(1);
     };
     if (options.once) return runOnce(memory, io, options);
