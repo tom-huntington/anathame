@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory, Position = 0)]
+    [Parameter(Position = 0)]
     [ValidateRange(1, 25)]
     [int] $Day,
 
@@ -8,6 +8,15 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $PSBoundParameters.ContainsKey('Day')) {
+    # Puzzles unlock at midnight US Eastern time.
+    $eastern = [System.TimeZoneInfo]::FindSystemTimeZoneById('Eastern Standard Time')
+    $now = [System.TimeZoneInfo]::ConvertTimeFromUtc([DateTime]::UtcNow, $eastern)
+    if ($now.Month -ne 12 -or $now.Day -gt 25) {
+        throw "No -Day given and today ($($now.ToString('yyyy-MM-dd')) US Eastern) is not an Advent of Code day."
+    }
+    $Day = $now.Day
+}
 $prefix = Join-Path $PSScriptRoot ('day{0:D2}' -f $Day)
 $inputPath = Join-Path $PSScriptRoot "$Day.in"
 $part1Path = "${prefix}_part1only.html"
@@ -30,7 +39,7 @@ if (-not $Session) {
     throw 'Set AOC_SESSION, pass -Session, or put your session token in .aoc-session.'
 }
 $Session = $Session.Trim() -replace '^session=', ''
-$url = "https://adventofcode.com/2025/day/$Day"
+$url = "https://adventofcode.com/2026/day/$Day"
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
 function Get-AocContent([string] $Uri) {
