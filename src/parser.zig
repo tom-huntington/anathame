@@ -211,7 +211,7 @@ fn validDefinitionName(name: []const u8) bool {
     return true;
 }
 
-const Combinator = enum { n, nu, s, sig, b, phi, psi, d, delta, d2, phi1 };
+const Combinator = enum { n, nu, s, sig, b, phi, psi, d, delta, d2, phi1, x, chi };
 
 fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: bool, root: bool, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror![]const Instruction {
     var result: std.ArrayList(Instruction) = .empty;
@@ -579,19 +579,44 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
     var explicit_operands: usize = 0;
     var active_combinator: []const u8 = "b";
     var argument_source: ?Instruction = null;
-    for (body) |instruction| {
+    // Arity of the leading function chain, before any explicit combinator.
+    var prefix_arity: ?usize = null;
+    var seen_combinator = false;
+    for (body, 0..) |instruction, index| {
         if (instruction == .combinator) {
             if (instruction.combinator.yeild and explicit_operands != 0) return error.ExpectedFunction;
+            // d2/x take a monadic first function, chi/phi1 a dyadic one.
+            const expected_prefix: ?usize = switch (instruction.combinator.kind) {
+                .d2, .x => 1,
+                .chi, .phi1 => 2,
+                else => null,
+            };
+            if (expected_prefix) |expected| if (!seen_combinator) if (prefix_arity) |actual| if (actual != expected) {
+                const kind = instruction.combinator.kind;
+                const counterpart: []const u8 = switch (kind) {
+                    .d2 => "chi",
+                    .chi => "d2",
+                    .x => "phi1",
+                    .phi1 => "x",
+                    else => unreachable,
+                };
+                std.debug.print("WrongNumberOfArguments: combinator |{s} expects a {s} first function, got ", .{ @tagName(kind), if (expected == 1) "monadic" else "dyadic" });
+                printArityInstruction(body[0]);
+                std.debug.print(" (arity {d}). Use |{s} instead.\n", .{ actual, counterpart });
+                return error.WrongNumberOfArguments;
+            };
+            seen_combinator = true;
             argument_source = null;
             active_combinator = @tagName(instruction.combinator.kind);
             explicit_operands = switch (instruction.combinator.kind) {
                 .b => 0,
-                .d2, .phi1, .phi => 2,
+                .d2, .phi1, .phi, .x, .chi => 2,
                 else => 1,
             };
             available = if (instruction.combinator.kind == .b) 1 else 2;
             continue;
         }
+        if (index == 0) prefix_arity = @import("runtime.zig").functionArity(instruction);
         if (instruction == .scope) try validateCombinatorArity(instruction.scope.instructions, instruction.scope.arity);
         // A literal pipeline supplies its own arguments, independent of this scope.
         const self_supplied = instruction == .scope and instruction.scope.default_arguments != null;
@@ -636,7 +661,7 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
                 result_arity = 1;
                 combinator_name = @tagName(instruction.combinator.kind);
             },
-            .n, .nu, .d, .delta, .psi, .d2, .phi1 => {
+            .n, .nu, .d, .delta, .psi, .d2, .phi1, .x, .chi => {
                 result_arity = 2;
                 combinator_name = @tagName(instruction.combinator.kind);
             },

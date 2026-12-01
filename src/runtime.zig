@@ -161,11 +161,16 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             try yeilds.append(memory.allocator(), result);
             checkpoint = memory.checkpoint();
         }
-        if (instruction == .combinator and (instruction.combinator.kind == .d2 or instruction.combinator.kind == .phi1)) {
+        if (instruction == .combinator and switch (instruction.combinator.kind) {
+            .d2, .phi1, .x, .chi => true,
+            else => false,
+        }) {
             if (index == 0 or index + 2 >= instructions.len) return combinatorFunctionArguments(@tagName(instruction.combinator.kind), 3, @as(usize, @intFromBool(index > 0)) + @min(2, instructions.len - index - 1));
             const branch = instructions[index + 1];
             const combine = instructions[index + 2];
-            const branch_arity: usize = if (instruction.combinator.kind == .d2) 1 else 2;
+            // d2, chi: h(f(..), g(y)); phi1, x: h(f(..), g(x, y)). The prefix f
+            // has already been applied to x (monadic) or x y (dyadic).
+            const branch_arity: usize = if (instruction.combinator.kind == .d2 or instruction.combinator.kind == .chi) 1 else 2;
             if (functionArity(branch) != branch_arity or functionArity(combine) != 2) return error.WrongNumberOfArguments;
             const right = try evaluateScope(memory, &.{branch}, if (branch_arity == 1) y else x, y);
             const temporary = try evaluateScope(memory, &.{combine}, result, right);

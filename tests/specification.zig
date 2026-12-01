@@ -1,3 +1,4 @@
+const std = @import("std");
 const test_alias = @import("helpers.zig").test_alias;
 const test_aliases = @import("helpers.zig").test_aliases;
 const value_expression = @import("helpers.zig").value_expression;
@@ -51,6 +52,20 @@ test "Combinators" {
     // psi combinator 12.2 (f,g) = x,y -> g(f(x), f(y))
     // d2 combinator 112.2 (f,g,h) = x,y -> h(f(x), g(y))
     // phi1 combinator 222.2 (f,g,h) = x,y -> h(f(x,y), g(x,y))
+    // x combinator 122.2 (f,g,h) = x,y -> h(f(x), g(x,y))
+    // chi combinator 212.2 (f,g,h) = x,y -> h(f(x,y), g(y))
+    try expect_output("{ sub |nu couple }", .{ "10", "3" }, "[7 3]");
+    try expect_output("{ abs |d2 not couple }", .{ "10", "3" }, "[10 -2]");
+    try expect_output("{ sub |phi1 sub couple }", .{ "10", "3" }, "[7 7]");
+    try expect_output("{ not |x sub couple }", .{ "10", "3" }, "[-9 7]");
+    try expect_output("{ sub |chi not couple }", .{ "10", "3" }, "[7 -2]");
+    try expect_output("x{ not sub couple }", .{ "10", "3" }, "[-9 7]");
+    try expect_output("chi{ sub not couple }", .{ "10", "3" }, "[7 -2]");
+    // the first function's arity selects between d2/chi and x/phi1
+    var memory = try @import("anathame").ReservedBumpAllocator.init(64 * 1024 * 1024);
+    defer memory.deinit();
+    try std.testing.expectError(error.WrongNumberOfArguments, @import("anathame").runtime.evaluate(&memory, "{ sub |d2 not couple }", "10; 3"));
+    try std.testing.expectError(error.WrongNumberOfArguments, @import("anathame").runtime.evaluate(&memory, "{ not |phi1 sub couple }", "10; 3"));
 }
 
 test "invalid syntax" {
