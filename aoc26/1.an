@@ -1,2 +1,2 @@
-# janMakoso
-\ ints sort unkeep Unc d{fall**rise select} take,3 Reduce mul
+# janMakoso, Andreas
+\ ints counts Unc d{fall select} {take**drop},3 Reduce mul
