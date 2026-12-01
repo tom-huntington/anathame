@@ -92,9 +92,9 @@ const WatchOptions = struct {
             if (is_x or std.mem.eql(u8, argument, "-y")) {
                 index += 1;
                 if (index == args.len) return error.ExpectedFlagValue;
-                // A quoted value is a string literal; anything else names a file.
+                // Strings, numbers and arrays are values; anything else names a file.
                 const value = args[index];
-                const input: Input = if (value.len > 0 and value[0] == '"') .{ .literal = value } else .{ .path = value };
+                const input: Input = if (isValue(value)) .{ .literal = value } else .{ .path = value };
                 if (is_x) options.x = input else options.y = input;
             } else if (file == null) {
                 file = argument;
@@ -107,6 +107,21 @@ const WatchOptions = struct {
             options.y = .{ .literal = value };
         };
         return options;
+    }
+
+    /// Whether a -x/-y argument is a value rather than a path: a quoted string,
+    /// an array (`[1 2]`), or a number or number strand (`2`, `-1.5`, `1_2`).
+    /// `2.in` is a path because it contains letters.
+    fn isValue(argument: []const u8) bool {
+        if (argument.len == 0) return false;
+        if (argument[0] == '"' or argument[0] == '[') return true;
+        var has_digit = false;
+        for (argument) |c| switch (c) {
+            '0'...'9' => has_digit = true,
+            '-', '.', '_', ' ' => {},
+            else => return false,
+        };
+        return has_digit;
     }
 
     /// Finds a `.name=value.` segment in the basename of `path`.
