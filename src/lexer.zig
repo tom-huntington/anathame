@@ -4,7 +4,15 @@ pub const Lexer = struct {
     offset: usize = 0,
     function_name: ?[]const u8 = null,
     pub fn next(self: *Lexer) !?[]const u8 {
-        while (self.offset < self.source.len and (std.ascii.isWhitespace(self.source[self.offset]) or self.source[self.offset] == ';')) self.offset += 1;
+        while (self.offset < self.source.len) {
+            const b = self.source[self.offset];
+            if (b == '#') {
+                // Comments run from `#` to the end of the line.
+                while (self.offset < self.source.len and self.source[self.offset] != '\n') self.offset += 1;
+            } else if (std.ascii.isWhitespace(b) or b == ';') {
+                self.offset += 1;
+            } else break;
+        }
         if (self.offset == self.source.len) return null;
         for ([_][]const u8{ "less than", "greater than" }) |name| {
             if (!std.mem.startsWith(u8, self.source[self.offset..], name)) continue;
@@ -102,7 +110,7 @@ pub const Lexer = struct {
             if (b == '+' or b == '-' or b == '/' or b == '<' or b == '>' or
                 (b == '&' and std.mem.startsWith(u8, self.source[self.offset..], "&&"))) break;
             if (b == '_' and (std.ascii.isAlphabetic(c) or c == '&')) continue;
-            if (std.ascii.isWhitespace(b) or b == ';' or std.mem.indexOfScalar(u8, "[],(){}_*=^\\\"@$", b) != null or
+            if (std.ascii.isWhitespace(b) or b == ';' or std.mem.indexOfScalar(u8, "[],(){}_*=^\\\"@$#", b) != null or
                 b == '|' or b == ':' or (b == '~' and std.mem.startsWith(u8, self.source[self.offset..], "~>"))) break;
         }
         return self.source[start..self.offset];
