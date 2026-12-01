@@ -215,7 +215,16 @@ const Combinator = enum { n, nu, s, sig, b, phi, psi, d, delta, d2, phi1 };
 
 fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: bool, root: bool, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror![]const Instruction {
     var result: std.ArrayList(Instruction) = .empty;
-    while (try lexer.next()) |token| {
+    while (try lexer.next()) |next_token| {
+        var token = next_token;
+        // Prefix combinators: comb(a b c) == (a |comb b c), comb{a b c} == {a |comb b c}.
+        var prefix_combinator: ?Combinator = null;
+        if (lexer.offset < lexer.source.len and (lexer.source[lexer.offset] == '(' or lexer.source[lexer.offset] == '{') and !names.contains(token)) {
+            if (std.meta.stringToEnum(Combinator, token)) |kind| {
+                prefix_combinator = kind;
+                token = (try lexer.next()).?;
+            }
+        }
         const yeild = std.mem.eql(u8, token, "~>");
         const combinator_token = if (yeild) (try lexer.next()) orelse return error.ExpectedFunction else token;
         if (combinator_token[0] == '|') if (std.meta.stringToEnum(Combinator, combinator_token[1..])) |kind| {
@@ -273,8 +282,12 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             const body_token = (try body_lookahead.next()) orelse return error.InvalidSyntax;
             const explicit_body = std.mem.eql(u8, body_token, "(") or std.mem.eql(u8, body_token, "{") or
                 std.mem.eql(u8, body_token, "\\") or std.mem.eql(u8, body_token, "\\\\");
-            const body = try sequence(a, lexer, end, is_implicit, false, &local_names);
+            var body = try sequence(a, lexer, end, is_implicit, false, &local_names);
             if (body.len == 0) return error.InvalidSyntax;
+            if (prefix_combinator) |kind| {
+                if (parameters.len != 0) return error.InvalidSyntax;
+                body = try insertPrefixCombinator(a, body, kind);
+            }
             // Parameterized bodies are value expressions unless they declare a function scope.
             if (parameters.len != 0 and !explicit_body) {
                 for (body) |instruction| if (!isValue(instruction)) return error.ExpectedLiteral;
@@ -523,6 +536,23 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
     if (result.items.len > 0 and result.items[result.items.len - 1] == .combinator) return error.ExpectedFunction;
     return bindFunctions(a, result.items, !root);
 }
+// Place a prefix combinator after the first bound function of each branch.
+fn insertPrefixCombinator(a: std.mem.Allocator, body: []const Instruction, kind: Combinator) anyerror![]const Instruction {
+    if (body.len == 1 and body[0] == .product) {
+        var product = body[0];
+        const branches = try a.alloc([]const Instruction, product.product.branches.len);
+        for (branches, product.product.branches) |*branch, original| branch.* = try insertPrefixCombinator(a, original, kind);
+        product.product.branches = branches;
+        return a.dupe(Instruction, &.{product});
+    }
+    if (body.len < 2) return error.ExpectedFunction;
+    const result = try a.alloc(Instruction, body.len + 1);
+    result[0] = body[0];
+    result[1] = .{ .combinator = .{ .kind = kind } };
+    @memcpy(result[2..], body[1..]);
+    return result;
+}
+
 fn printArityInstruction(instruction: Instruction) void {
     switch (instruction) {
         .primitive, .variable => |name| std.debug.print("{s}", .{name}),
