@@ -371,7 +371,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             while (true) {
                 const offset = lexer.offset;
                 const separator = try lexer.next();
-                if (separator == null or !(std.mem.eql(u8, separator.?, "***") or std.mem.eql(u8, separator.?, "⊙"))) {
+                if (separator == null or !(std.mem.eql(u8, separator.?, "***") or std.mem.eql(u8, separator.?, "⁕"))) {
                     lexer.offset = offset;
                     break;
                 }
@@ -389,7 +389,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             previous.* = if (choices.items.len == 1) choices.items[0] else .{ .choices = try choices.toOwnedSlice(a) };
             continue;
         }
-        if (std.mem.eql(u8, token, "**") or std.mem.eql(u8, token, "⊛")) {
+        if (std.mem.eql(u8, token, "**") or std.mem.eql(u8, token, "⁎")) {
             try result.append(a, .alternative);
             continue;
         }

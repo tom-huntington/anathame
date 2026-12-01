@@ -25,7 +25,7 @@ fn unicodeName(name: []const u8) ?[]const u8 {
 }
 
 /// Rewrites ASCII combinator names (`|sig`, and prefix `sig(`/`sig{`) to their
-/// Unicode spellings, and the alternative operators `**` to `⊛` and `***` to `⊙`.
+/// Unicode spellings, and the alternative operators `**` to `⁎` and `***` to `⁕`.
 /// Everything else, including strings, is left untouched.
 pub fn format(a: std.mem.Allocator, source: []const u8) ![]u8 {
     var out: std.ArrayList(u8) = .empty;
@@ -33,7 +33,7 @@ pub fn format(a: std.mem.Allocator, source: []const u8) ![]u8 {
     var copied: usize = 0;
     while (try lexer.next()) |token| {
         const start = @intFromPtr(token.ptr) - @intFromPtr(source.ptr);
-        const glyph: ?[]const u8 = if (std.mem.eql(u8, token, "**")) "⊛" else if (std.mem.eql(u8, token, "***")) "⊙" else null;
+        const glyph: ?[]const u8 = if (std.mem.eql(u8, token, "**")) "⁎" else if (std.mem.eql(u8, token, "***")) "⁕" else null;
         if (glyph) |replacement| {
             try out.appendSlice(a, source[copied..start]);
             try out.appendSlice(a, replacement);

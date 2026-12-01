@@ -58,7 +58,7 @@ or a tacit function expression (curried into a dyadic function).
 `arg1 arg2 |> ...`  is call syntax for tacit expressions.
 `:>` provides default arguments to tacit main function `arg1 arg2 :> ...`
 
- For Advent of Code, `fn1 ⊛ fn2`, `constant1 ⊙ constant2` allow us to compute both parts in one expression (ASCII `**` and `***`, which `fmt` rewrites). 
+ For Advent of Code, `fn1 ⁎ fn2`, `constant1 ⁕ constant2` allow us to compute both parts in one expression (ASCII `**` and `***`, which `fmt` rewrites). 
 
 `Unc` is uncurry. `Uny` is the unsnoc version. `Self` is the W combinator.  `Flip` reverses arguments of dyadic function.
 
