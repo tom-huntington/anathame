@@ -312,8 +312,12 @@ fn splitComponents(a: std.mem.Allocator, x: Value, dimensions: usize, from_end: 
         @memcpy(data[i * cell_size ..][0..cell_size], x.data[start + (if (from_end) (width - 1) * cell_size else 0) ..][0..cell_size]);
         @memcpy(rest[i * (width - 1) * cell_size ..][0 .. (width - 1) * cell_size], x.data[start + (if (from_end) 0 else cell_size) ..][0 .. (width - 1) * cell_size]);
     }
-    const rest_shape = try a.dupe(usize, x.shape);
-    rest_shape[axis] -= 1;
+    // A pair splits into two cells of the same shape: squeeze the singleton remainder axis.
+    const rest_shape = if (width == 2) shape else blk: {
+        const s = try a.dupe(usize, x.shape);
+        s[axis] -= 1;
+        break :blk s;
+    };
     const item: Value = .{ .data = data, .shape = shape };
     const remainder: Value = .{ .data = rest, .shape = rest_shape };
     return .{ .tuple = try a.dupe(Value, if (from_end) &.{ remainder, item } else &.{ item, remainder }) };

@@ -642,14 +642,8 @@ fn uncOperation(memory: *ReservedBumpAllocator, function: *const @import("parser
         const count = x.shape[x.shape.len - rank - 1];
         if (count < 2) return error.WrongNumberOfArguments;
         const axis_polymorphic = @import("builtins/axis_polymorphic.zig");
-        if (count > 2) {
-            const parts = try if (from_end) axis_polymorphic.unsnocComponents(memory.allocator(), x, rank) else axis_polymorphic.unconsComponents(memory.allocator(), x, rank);
-            break :blk [2]Value{ parts.tuple.?[0], parts.tuple.?[1] };
-        }
-        break :blk [2]Value{
-            try axis_polymorphic.selectComponents(memory.allocator(), x, .{ .data = &.{0} }, rank),
-            try axis_polymorphic.selectComponents(memory.allocator(), x, .{ .data = &.{1} }, rank),
-        };
+        const parts = try if (from_end) axis_polymorphic.unsnocComponents(memory.allocator(), x, rank) else axis_polymorphic.unconsComponents(memory.allocator(), x, rank);
+        break :blk [2]Value{ parts.tuple.?[0], parts.tuple.?[1] };
     };
     return evaluateScope(memory, &.{function.*}, pair[0], pair[1]);
 }

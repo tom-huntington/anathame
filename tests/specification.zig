@@ -36,8 +36,8 @@ test "Phi combinator" {
     try expect_output("\\ take,2 |phi drop,2 mul", .{"[1 2 3 4]"}, .{"[3 8]"});
     // if instead first argument returns 2-tuple (denoted 1²) we have
     // replacement for depreciated phi patterns
-    try expect_output("\\ uncons Unc mul", .{"[1_2 3_4]"}, .{"[3 8]"});
-    try expect_output("\\ uncons Unc phi{add,1 sq couple}", .{"[1_2 3_4]"}, .{"[2_3 9_16]"});
+    try expect_output("\\ uncons.vec Unc mul", .{"[1_2 3_4]"}, .{"[3 8]"});
+    try expect_output("\\ uncons.vec Unc phi{add,1 sq couple}", .{"[1_2 3_4]"}, .{"[2_3 9_16]"});
     // prefix forms: comb(a b c) == (a |comb b c), comb{a b c} == {a |comb b c}
     try expect_output("\\ phi(take,2 drop,2 mul)", .{"[1 2 3 4]"}, .{"[3 8]"});
     try expect_output("\\ sig(sum add)", .{"[1 2 3]"}, .{"[7 8 9]"});
@@ -165,6 +165,7 @@ test "builtins" {
     try expect_output("\\\\ take", .{ "[8 3 9 2 0]", "3" }, "[8 3 9]");
     try expect_output("\\\\ split", .{ "[1 2 3 4 5 3 6 7]", "3" }, "[1_2 4_5 6_7]");
     try expect_output("\\ uncons", .{"[1 2 3 4]"}, .{ "1", "[2 3 4]" });
+    try expect_output("\\ uncons", .{"[1_2 3_4]"}, .{ "[1 3]", "[2 4]" }); // a pair squeezes the remainder
 
     try expect_output("\\ parse", .{"[49 49]"}, .{"11"});
     try expect_output("\\ parse", .{
@@ -316,8 +317,8 @@ test "explicit axis" {
     try expect_output("\\ uncons.vec", "[1_2 3_4 5_6]", .{ "[1 2]", "[3_4 5_6]" });
 
     try expect_output("\\ uncons.c", "[1_2 3_4 5_6]", .{ "[1 2]", "[3_4 5_6]" }); // 1 scalar dimension
-    try expect_output("\\ uncons.c.vec", "[[1_2 3_4] [5_6 7_8]]", .{ "[1_2 3_4]", "[[5_6 7_8]]" });
-    try expect_output("\\ uncons.block", "[[1_2 3_4] [5_6 7_8]]", .{ "[1_2 3_4]", "[[5_6 7_8]]" });
+    try expect_output("\\ uncons.c.vec", "[[1_2 3_4] [5_6 7_8]]", .{ "[1_2 3_4]", "[5_6 7_8]" });
+    try expect_output("\\ uncons.block", "[[1_2 3_4] [5_6 7_8]]", .{ "[1_2 3_4]", "[5_6 7_8]" });
     try expect_output("\\ uncons.c", "[[1_2 3_4 9_9] [5_6 7_8 0_0]]", .{ "[1_2 5_6]", "[[3_4 9_9] [7_8 0_0]]" });
 
     try expect_output("\\ Reduce.vec add", "[1_2_3 4_5_6]", "[5 7 9]");
