@@ -30,7 +30,7 @@ pub fn main(init: std.process.Init) !void {
     const is_test = args.len >= 2 and std.mem.eql(u8, args[1], "test");
     const is_eval = args.len >= 2 and std.mem.eql(u8, args[1], "eval");
     if ((!is_eval and !is_test) or args.len < (if (is_test) @as(usize, 4) else 3)) {
-        std.debug.print("Usage: anathame [--env NAME=value] eval <code> [first-value] [second-value]\n       anathame [--env NAME=value] test <code> [first-value] [second-value] <expected>\n       anathame [--env NAME=value] watch <file> [-x value | -x:path path] [-y value | -y:path path]\n", .{});
+        std.debug.print("Usage: anathame [--env NAME=value] eval <code> [first-value] [second-value]\n       anathame [--env NAME=value] test <code> [first-value] [second-value] <expected>\n       anathame [--env NAME=value] watch <file> [-x \"string\" | -x path] [-y \"string\" | -y path]\n", .{});
         return error.InvalidArguments;
     }
     const input_end = if (is_test) args.len - 1 else args.len;
@@ -87,21 +87,35 @@ const WatchOptions = struct {
                 options.once = true;
                 continue;
             }
-            const flag = for ([_][]const u8{ "-x", "-x:path", "-y", "-y:path" }) |f| {
-                if (std.mem.eql(u8, argument, f)) break f;
-            } else null;
-            if (flag) |f| {
+            const is_x = std.mem.eql(u8, argument, "-x");
+            if (is_x or std.mem.eql(u8, argument, "-y")) {
                 index += 1;
                 if (index == args.len) return error.ExpectedFlagValue;
-                const input: Input = if (f.len > 2) .{ .path = args[index] } else .{ .literal = args[index] };
-                if (f[1] == 'x') options.x = input else options.y = input;
+                // A quoted value is a string literal; anything else names a file.
+                const value = args[index];
+                const input: Input = if (value.len > 0 and value[0] == '"') .{ .literal = value } else .{ .path = value };
+                if (is_x) options.x = input else options.y = input;
             } else if (file == null) {
                 file = argument;
             } else return error.InvalidArguments;
         }
         options.file = file orelse return error.InvalidArguments;
         if (options.y != null and options.x == null) return error.SecondValueWithoutFirst;
+        // `-x test.y=1.txt` implies `-y 1` unless -y was given.
+        if (options.y == null) if (options.x) |x| if (x == .path) if (embeddedArgument(x.path, "y")) |value| {
+            options.y = .{ .literal = value };
+        };
         return options;
+    }
+
+    /// Finds a `.name=value.` segment in the basename of `path`.
+    fn embeddedArgument(path: []const u8, name: []const u8) ?[]const u8 {
+        var segments = std.mem.splitScalar(u8, std.fs.path.basename(path), '.');
+        while (segments.next()) |segment| {
+            if (segment.len > name.len and std.mem.startsWith(u8, segment, name) and segment[name.len] == '=')
+                return segment[name.len + 1 ..];
+        }
+        return null;
     }
 
     /// Paths whose modification should trigger a rerun.
@@ -122,7 +136,7 @@ const WatchOptions = struct {
 /// only ends that run.
 fn watch(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, raw_args: []const []const u8, args: []const []const u8) !void {
     const options = WatchOptions.parse(args) catch |err| {
-        std.debug.print("{s}\nUsage: anathame [--env NAME=value] watch <file> [-x value | -x:path path] [-y value | -y:path path]\n", .{@errorName(err)});
+        std.debug.print("{s}\nUsage: anathame [--env NAME=value] watch <file> [-x \"string\" | -x path] [-y \"string\" | -y path]\n", .{@errorName(err)});
         std.process.exit(1);
     };
     if (options.once) return runOnce(memory, io, options);

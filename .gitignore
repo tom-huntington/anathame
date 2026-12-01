@@ -4,3 +4,4 @@ zig-pkg/
 __pycache__/
 scratch/
 tests/*.txt
+aoc26/*.in
