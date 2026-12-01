@@ -5,3 +5,5 @@ __pycache__/
 scratch/
 tests/*.txt
 aoc26/*.in
+aoc26/*.html
+aoc26/.aoc-session

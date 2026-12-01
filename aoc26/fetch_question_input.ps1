@@ -1,0 +1,86 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory, Position = 0)]
+    [ValidateRange(1, 25)]
+    [int] $Day,
+
+    [string] $Session = $env:AOC_SESSION
+)
+
+$ErrorActionPreference = 'Stop'
+$prefix = Join-Path $PSScriptRoot ('day{0:D2}' -f $Day)
+$inputPath = Join-Path $PSScriptRoot "$Day.in"
+$part1Path = "${prefix}_part1only.html"
+$part2Path = "${prefix}.html"
+
+if ((Test-Path -LiteralPath $inputPath) -and
+    (Test-Path -LiteralPath $part1Path) -and
+    (Test-Path -LiteralPath $part2Path)) {
+    Write-Host "Day $Day is already cached."
+    return
+}
+
+if (-not $Session) {
+    $sessionPath = Join-Path $PSScriptRoot '.aoc-session'
+    if (Test-Path -LiteralPath $sessionPath) {
+        $Session = (Get-Content -LiteralPath $sessionPath -Raw).Trim()
+    }
+}
+if (-not $Session) {
+    throw 'Set AOC_SESSION, pass -Session, or put your session token in .aoc-session.'
+}
+$Session = $Session.Trim() -replace '^session=', ''
+$url = "https://adventofcode.com/2025/day/$Day"
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+
+function Get-AocContent([string] $Uri) {
+    $temporaryPath = [System.IO.Path]::GetTempFileName()
+    try {
+        & curl.exe --fail --silent --show-error --header "Cookie: session=$Session" --output $temporaryPath $Uri
+        if ($LASTEXITCODE -ne 0) {
+            throw "Download failed for $Uri (curl exit code $LASTEXITCODE)."
+        }
+        return [System.IO.File]::ReadAllText($temporaryPath)
+    }
+    finally {
+        Remove-Item -LiteralPath $temporaryPath -ErrorAction SilentlyContinue
+    }
+}
+
+if (-not (Test-Path -LiteralPath $inputPath)) {
+    $content = Get-AocContent "$url/input"
+    if ($content -match '(?is)^\s*<!doctype|^\s*<html' -or
+        $content -match 'Please log in') {
+        throw 'The server returned a login page instead of puzzle input.'
+    }
+    [System.IO.File]::WriteAllText($inputPath, $content, $utf8)
+    Write-Host "Saved $inputPath"
+}
+
+if (-not (Test-Path -LiteralPath $part1Path) -or
+    -not (Test-Path -LiteralPath $part2Path)) {
+    $html = Get-AocContent $url
+    $articles = [regex]::Matches($html, '(?is)<article\b[^>]*>.*?</article\s*>')
+    switch ($articles.Count) {
+        1 {
+            if (-not (Test-Path -LiteralPath $part1Path)) {
+                [System.IO.File]::WriteAllText($part1Path, $html, $utf8)
+                Write-Host "Saved $part1Path"
+            }
+            Write-Host 'Part 2 is not available yet; run again after unlocking it.'
+        }
+        2 {
+            if (-not (Test-Path -LiteralPath $part1Path)) {
+                # Preserve the page wrapper while retaining only the first article.
+                $part1Html = $html.Remove($articles[1].Index, $articles[1].Length)
+                [System.IO.File]::WriteAllText($part1Path, $part1Html, $utf8)
+                Write-Host "Saved $part1Path"
+            }
+            if (-not (Test-Path -LiteralPath $part2Path)) {
+                [System.IO.File]::WriteAllText($part2Path, $html, $utf8)
+                Write-Host "Saved $part2Path"
+            }
+        }
+        default { throw "Expected one or two article elements; received $($articles.Count). HTML was not cached." }
+    }
+}
