@@ -1,1 +1,2 @@
 If you want to write tests I did not ask for, remove them before commiting.
+..\uiua is the uiua repository 

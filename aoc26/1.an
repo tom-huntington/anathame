@@ -1,0 +1,2 @@
+part2 = φ(fall (sign sum) take reverse)
+\ ints unwhere fall**part2 take,3 Reduce mul
