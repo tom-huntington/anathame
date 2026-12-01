@@ -36,14 +36,14 @@ pub const ReservedBumpAllocator = struct {
                 0x01,
             ),
             .linux, .macos => blk: {
-                const mapped = try posix.mmap(
+                const mapped = posix.mmap(
                     null,
                     reserved_len_aligned,
-                    posix.PROT.NONE,
+                    @as(posix.PROT, .{}),
                     .{ .TYPE = .PRIVATE, .ANONYMOUS = true },
                     -1,
                     0,
-                );
+                ) catch return error.OutOfMemory;
                 break :blk mapped.ptr;
             },
             else => return error.UnsupportedPlatform,
@@ -161,10 +161,7 @@ pub const ReservedBumpAllocator = struct {
                     0x04,
                 );
             },
-            .linux, .macos => try posix.mprotect(
-                @alignCast(self.base[self.committed_len..needed]),
-                posix.PROT.READ | posix.PROT.WRITE,
-            ),
+            .linux, .macos => if (std.c.mprotect(@ptrCast(@alignCast(self.base + self.committed_len)), needed - self.committed_len, .{ .READ = true, .WRITE = true }) != 0) return error.OutOfMemory,
             else => return error.UnsupportedPlatform,
         }
         self.committed_len = needed;

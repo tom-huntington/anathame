@@ -35,10 +35,9 @@ test "Phi combinator" {
     // phi combinator 112.1 (f,g,h) = x -> h(f(x),g(x))
     try expect_output("\\ take,2 |phi drop,2 mul", .{"[1 2 3 4]"}, .{"[3 8]"});
     // if instead first argument returns 2-tuple (denoted 1²) we have
-    // phi combinator 1²2.1 (f,g) = x -> g(*f(x))
-    try expect_output("\\ id |phi mul", .{"tup([1 2], [3 4])"}, .{"[3 8]"});
-    // phi combinator 1²112.1 (f,g,h,k) = x -> k(g(f(x)[0]), h(f(x)[1]))
-    try expect_output("\\ id |phi add,1 sq couple", .{"tup([1 2], [3 4])"}, .{"[2_3 9_16]"});
+    // replacement for depreciated phi patterns
+    try expect_output("\\ uncons Unc mul", .{"[1_2 3_4]"}, .{"[3 8]"});
+    try expect_output("\\ uncons Unc {add,1 |phi sq couple}", .{"[1_2 3_4]"}, .{"[2_3 9_16]"});
 }
 
 test "Combinators" {

@@ -13,7 +13,7 @@ pub fn remove(a: std.mem.Allocator, name: []const u8) !void {
         defer a.free(key);
         if (SetEnvironmentVariableW(key, null) == 0) return error.SetEnvironmentVariableFailed;
     } else {
-        const key = try a.dupeZ(u8, name);
+        const key = try a.dupeSentinel(u8, name, 0);
         defer a.free(key);
         if (unsetenv(key) != 0) return error.SetEnvironmentVariableFailed;
     }
@@ -35,9 +35,9 @@ pub fn set(a: std.mem.Allocator, name: []const u8, value: []const u8) !void {
         defer a.free(text);
         if (SetEnvironmentVariableW(key, text) == 0) return error.SetEnvironmentVariableFailed;
     } else {
-        const key = try a.dupeZ(u8, name);
+        const key = try a.dupeSentinel(u8, name, 0);
         defer a.free(key);
-        const text = try a.dupeZ(u8, value);
+        const text = try a.dupeSentinel(u8, value, 0);
         defer a.free(text);
         if (setenv(key, text, 1) != 0) return error.SetEnvironmentVariableFailed;
     }
@@ -49,7 +49,7 @@ pub fn get(a: std.mem.Allocator, name: []const u8) ![]u8 {
         const environ: std.process.Environ = .{ .block = .global };
         return environ.getAlloc(a, name);
     } else {
-        const key = try a.dupeZ(u8, name);
+        const key = try a.dupeSentinel(u8, name, 0);
         defer a.free(key);
         const value = getenv(key) orelse return error.EnvironmentVariableMissing;
         return a.dupe(u8, std.mem.span(value));

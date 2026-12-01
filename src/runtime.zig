@@ -192,27 +192,12 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
         }
         if (instruction == .combinator and instruction.combinator.kind == .phi) {
             const remaining = instructions[index + 1 ..];
-            const temporary = if (result.tuple) |tuple| blk: {
-                if (tuple.len != 2) return error.WrongNumberOfArguments;
-                if (remaining.len < 1) return combinatorFunctionArguments("phi", 2, 1);
-                if (functionArity(remaining[0]) == 1) {
-                    if (remaining.len < 3) return combinatorFunctionArguments("phi", 4, 1 + remaining.len);
-                    if (functionArity(remaining[1]) != 1 or functionArity(remaining[2]) != 2) return error.WrongNumberOfArguments;
-                    const left = try evaluateScope(memory, remaining[0..1], tuple[0], tuple[0]);
-                    const right = try evaluateScope(memory, remaining[1..2], tuple[1], tuple[1]);
-                    skip = 3;
-                    break :blk try evaluateScope(memory, remaining[2..3], left, right);
-                }
-                if (functionArity(remaining[0]) != 2) return error.WrongNumberOfArguments;
-                skip = 1;
-                break :blk try evaluateScope(memory, remaining[0..1], tuple[0], tuple[1]);
-            } else blk: {
-                if (remaining.len < 2) return combinatorFunctionArguments("phi", 3, 1 + remaining.len);
-                if (functionArity(remaining[0]) != 1 or functionArity(remaining[1]) != 2) return error.WrongNumberOfArguments;
-                const branch = try evaluateScope(memory, remaining[0..1], x, x);
-                skip = 2;
-                break :blk try evaluateScope(memory, remaining[1..2], result, branch);
-            };
+            if (remaining.len < 2) return combinatorFunctionArguments("phi", 3, 1 + remaining.len);
+            if (functionArity(remaining[0]) != 1 or functionArity(remaining[1]) != 2) return error.WrongNumberOfArguments;
+            // The branch reads the right argument; in a monadic scope y is x.
+            const branch = try evaluateScope(memory, remaining[0..1], y, y);
+            skip = 2;
+            const temporary = try evaluateScope(memory, remaining[1..2], result, branch);
             result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
             first_function = false;
             retain_x = false;

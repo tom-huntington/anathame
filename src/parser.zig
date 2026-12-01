@@ -549,15 +549,14 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
     var explicit_operands: usize = 0;
     var active_combinator: []const u8 = "b";
     var argument_source: ?Instruction = null;
-    for (body, 0..) |instruction, index| {
+    for (body) |instruction| {
         if (instruction == .combinator) {
             if (instruction.combinator.yeild and explicit_operands != 0) return error.ExpectedFunction;
             argument_source = null;
             active_combinator = @tagName(instruction.combinator.kind);
             explicit_operands = switch (instruction.combinator.kind) {
                 .b => 0,
-                .d2, .phi1 => 2,
-                .phi => if (index + 1 < body.len and @import("runtime.zig").functionArity(body[index + 1]) == 2) 1 else if (index + 2 < body.len and @import("runtime.zig").functionArity(body[index + 2]) == 2) 2 else 3,
+                .d2, .phi1, .phi => 2,
                 else => 1,
             };
             available = if (instruction.combinator.kind == .b) 1 else 2;
