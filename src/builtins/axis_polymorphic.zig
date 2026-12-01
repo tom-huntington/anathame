@@ -800,7 +800,7 @@ pub fn keep(a: std.mem.Allocator, x: Value, counts: Value) !Value {
     return .{ .data = data, .shape = shape };
 }
 
-/// Uiua un keep: collapse runs of equal adjacent items into (counts, items).
+/// Uiua un keep: collapse runs of equal adjacent items into (items, counts), the argument order of keep.
 pub fn unkeep(a: std.mem.Allocator, x: Value, _: Value) !Value {
     if (x.tuple != null) return error.ExpectedArray;
     if (x.shape.len == 0) return error.InvalidInput;
@@ -849,7 +849,7 @@ pub fn unkeepComponents(a: std.mem.Allocator, x: Value, dimensions: usize) !Valu
         }
     }
     const count_shape = try a.dupe(usize, &.{new_width});
-    return .{ .tuple = try a.dupe(Value, &.{ .{ .data = counts, .shape = count_shape }, .{ .data = data, .shape = shape } }) };
+    return .{ .tuple = try a.dupe(Value, &.{ .{ .data = data, .shape = shape }, .{ .data = counts, .shape = count_shape } }) };
 }
 
 fn keepSize(n: f64) !usize {
