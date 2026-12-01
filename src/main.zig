@@ -27,10 +27,11 @@ pub fn main(init: std.process.Init) !void {
     }
     const args = positional.items;
     if (args.len >= 2 and std.mem.eql(u8, args[1], "watch")) return watch(&memory, init.io, raw_args, args[2..]);
+    if (args.len >= 2 and std.mem.eql(u8, args[1], "run")) return run(&memory, init.io, args[2..]);
     const is_test = args.len >= 2 and std.mem.eql(u8, args[1], "test");
     const is_eval = args.len >= 2 and std.mem.eql(u8, args[1], "eval");
     if ((!is_eval and !is_test) or args.len < (if (is_test) @as(usize, 4) else 3)) {
-        std.debug.print("Usage: anathame [--env NAME=value] eval <code> [first-value] [second-value]\n       anathame [--env NAME=value] test <code> [first-value] [second-value] <expected>\n       anathame [--env NAME=value] watch <file> [-x \"string\" | -x path] [-y \"string\" | -y path]\n", .{});
+        std.debug.print("Usage: anathame [--env NAME=value] eval <code> [first-value] [second-value]\n       anathame [--env NAME=value] test <code> [first-value] [second-value] <expected>\n       anathame [--env NAME=value] run <file> [-x \"string\" | -x path] [-y \"string\" | -y path]\n       anathame [--env NAME=value] watch <file> [-x \"string\" | -x path] [-y \"string\" | -y path]\n", .{});
         return error.InvalidArguments;
     }
     const input_end = if (is_test) args.len - 1 else args.len;
@@ -166,6 +167,15 @@ fn watch(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, raw_arg
         }
         try io.sleep(.fromMilliseconds(100), .awake);
     }
+}
+
+/// Runs the program once, with the same arguments as watch.
+fn run(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, args: []const []const u8) !void {
+    const options = WatchOptions.parse(args) catch |err| {
+        std.debug.print("{s}\nUsage: anathame [--env NAME=value] run <file> [-x \"string\" | -x path] [-y \"string\" | -y path]\n", .{@errorName(err)});
+        std.process.exit(1);
+    };
+    return runOnce(memory, io, options);
 }
 
 fn runOnce(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, options: WatchOptions) !void {
