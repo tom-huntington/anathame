@@ -110,7 +110,8 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
             var declaration_lexer: Lexer = .{ .source = source_body };
             const declaration = (try declaration_lexer.next()) orelse return error.InvalidSyntax;
             if (!std.mem.eql(u8, declaration, "(") and !std.mem.eql(u8, declaration, "{") and
-                !std.mem.eql(u8, declaration, "\\") and !std.mem.eql(u8, declaration, "\\\\")) return error.InvalidSyntax;
+                !std.mem.eql(u8, declaration, "\\") and !std.mem.eql(u8, declaration, "\\\\") and
+                !isPrefixCombinator(&declaration_lexer, declaration, &names)) return error.InvalidSyntax;
             const macro = try a.create(Macro);
             macro.* = .{ .name = name, .source = source_body, .names = try names.clone(a), .operands = if (has_g) 2 else if (has_f) 1 else 0 };
             try names.put(a, name, .{ .scope = .{ .arity = 0, .instructions = &.{}, .macro_definition = macro } });
@@ -119,7 +120,8 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
         var body_lexer: Lexer = .{ .source = source[body_start..lexer.offset], .function_name = name };
         const declaration = (try body_lexer.next()) orelse return error.InvalidSyntax;
         const is_function = std.mem.eql(u8, declaration, "(") or std.mem.eql(u8, declaration, "{") or
-            std.mem.eql(u8, declaration, "\\") or std.mem.eql(u8, declaration, "\\\\");
+            std.mem.eql(u8, declaration, "\\") or std.mem.eql(u8, declaration, "\\\\") or
+            isPrefixCombinator(&body_lexer, declaration, &names);
         if (!is_function and (try strand(a, &body_lexer, declaration, &names)) == null) {
             std.debug.print("Invalid declaration for '{s}': expected a constant or a function with an explicit arity.\nTo declare a unary function, write: {s} =\\ {s} ...\n", .{ name, name, declaration });
             return error.InvalidSyntax;
@@ -214,17 +216,21 @@ fn validDefinitionName(name: []const u8) bool {
 const fmt = @import("fmt.zig");
 const Combinator = enum { n, nu, s, sig, b, phi, psi, d, delta, d2, phi1, x, chi };
 
+// comb( or comb{ directly after a combinator name starts a prefix-combinator scope.
+fn isPrefixCombinator(lexer: *const Lexer, token: []const u8, names: *const std.StringHashMapUnmanaged(Instruction)) bool {
+    if (lexer.offset >= lexer.source.len or (lexer.source[lexer.offset] != '(' and lexer.source[lexer.offset] != '{')) return false;
+    return !names.contains(token) and std.meta.stringToEnum(Combinator, fmt.asciiName(token)) != null;
+}
+
 fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: bool, root: bool, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror![]const Instruction {
     var result: std.ArrayList(Instruction) = .empty;
     while (try lexer.next()) |next_token| {
         var token = next_token;
         // Prefix combinators: comb(a b c) == (a |comb b c), comb{a b c} == {a |comb b c}.
         var prefix_combinator: ?Combinator = null;
-        if (lexer.offset < lexer.source.len and (lexer.source[lexer.offset] == '(' or lexer.source[lexer.offset] == '{') and !names.contains(token)) {
-            if (std.meta.stringToEnum(Combinator, fmt.asciiName(token))) |kind| {
-                prefix_combinator = kind;
-                token = (try lexer.next()).?;
-            }
+        if (isPrefixCombinator(lexer, token, names)) {
+            prefix_combinator = std.meta.stringToEnum(Combinator, fmt.asciiName(token)).?;
+            token = (try lexer.next()).?;
         }
         const yeild = std.mem.eql(u8, token, "~>");
         const combinator_token = if (yeild) (try lexer.next()) orelse return error.ExpectedFunction else token;
