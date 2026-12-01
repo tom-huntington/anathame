@@ -24,6 +24,12 @@ pub const Lexer = struct {
             }
         }
         const start = self.offset;
+        for ([_][]const u8{ "⊛", "⊙" }) |glyph| {
+            if (std.mem.startsWith(u8, self.source[start..], glyph)) {
+                self.offset = start + glyph.len;
+                return self.source[start..self.offset];
+            }
+        }
         const c = self.source[self.offset];
         self.offset += 1;
         if (c == '$') {
@@ -111,7 +117,8 @@ pub const Lexer = struct {
                 (b == '&' and std.mem.startsWith(u8, self.source[self.offset..], "&&"))) break;
             if (b == '_' and (std.ascii.isAlphabetic(c) or c == '&')) continue;
             if (std.ascii.isWhitespace(b) or b == ';' or std.mem.indexOfScalar(u8, "[],(){}_*=^\\\"@$#", b) != null or
-                b == '|' or b == ':' or (b == '~' and std.mem.startsWith(u8, self.source[self.offset..], "~>"))) break;
+                b == '|' or b == ':' or (b == '~' and std.mem.startsWith(u8, self.source[self.offset..], "~>")) or
+                std.mem.startsWith(u8, self.source[self.offset..], "⊛") or std.mem.startsWith(u8, self.source[self.offset..], "⊙")) break;
         }
         return self.source[start..self.offset];
     }
