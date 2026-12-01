@@ -58,13 +58,13 @@ or a tacit function expression (curried into a dyadic function).
 `arg1 arg2 |> ...`  is call syntax for tacit expressions.
 `:>` provides default arguments to tacit main function `arg1 arg2 :> ...`
 
- For Advent of Code, `fn1 ∗ fn2`, `constant1 ⋆ constant2` allow us to compute both parts in one expression (ASCII `**` and `***`, which `fmt` rewrites). 
+ For Advent of Code, there are superposition operators `fn1**fn2`, `constant1***constant2` to compute both parts in one expression.
 
 `Unc` is uncurry. `Uny` is the unsnoc version. `Self` is the W combinator.  `Flip` reverses arguments of dyadic function.
 
 Supported types are f64 values, multidimensional f64 arrays, and tuples. 
 Strings are f64 code points. `log.str`, `Log.str` will print them as strings.
-Anathame will eventually support all of uiua's builtins.
+Anathame will eventually support all of uiua's builtins. Uiua's range is renamed iota.
 Unlike Uiua and BQN which are leading axis, Anathame is trailing axis.
 Explicit axis selection is done with `.component` syntax.
 `.rows`/`.vec`, `.mat`/`.grids` we eventually want to support complex numbers and quaternions.
