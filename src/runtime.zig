@@ -199,7 +199,7 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             const remaining = instructions[index + 1 ..];
             if (remaining.len < 2) return combinatorFunctionArguments("phi", 3, 1 + remaining.len);
             if (functionArity(remaining[0]) != 1 or functionArity(remaining[1]) != 2) return error.WrongNumberOfArguments;
-            // The branch reads the right argument; in a monadic scope y is x.
+            // phi only occurs in monadic scopes (checked at parse time), so y is x.
             const branch = try evaluateScope(memory, remaining[0..1], y, y);
             skip = 2;
             const temporary = try evaluateScope(memory, remaining[1..2], result, branch);

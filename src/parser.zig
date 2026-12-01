@@ -658,7 +658,7 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
         }
         if (instruction != .combinator) continue;
         switch (instruction.combinator.kind) {
-            .s, .sig => {
+            .s, .sig, .phi => {
                 result_arity = 1;
                 combinator_name = @tagName(instruction.combinator.kind);
             },
@@ -666,11 +666,11 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
                 result_arity = 2;
                 combinator_name = @tagName(instruction.combinator.kind);
             },
-            .b, .phi => {},
+            .b => {},
         }
     }
     if (result_arity) |arity| if (arity != declared) {
-        std.debug.print("WrongNumberOfArguments: combinator |{s}: expected {d} argument(s), actual {d}.\n", .{ combinator_name, arity, declared });
+        std.debug.print("WrongNumberOfArguments: combinator |{s} makes a function of {d} argument(s), but its scope declares {d}.\n  () and \\ declare monadic scopes, {{}} and \\\\ dyadic ones.\n", .{ combinator_name, arity, declared });
         return error.WrongNumberOfArguments;
     };
 }

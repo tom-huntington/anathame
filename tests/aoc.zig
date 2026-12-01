@@ -15,7 +15,7 @@ test "day 1" {
     ,
         \\part1 =\ mod,100 count,0
         \\part2 =\ sub,1 |s {div,100 floor Pairwise sub abs sum |psi add} |b div,2
-        \\ \ not_eq,@\n |sig Partition (uncons Unc phi{Cases [@L_-1 @R_1] parse mul}) |b prepend,50 Partials add part1 ** part2
+        \\ \ not_eq,@\n |sig Partition (uncons Unc d2{Cases [@L_-1 @R_1] parse mul}) |b prepend,50 Partials add part1 ** part2
     , "[3 6]", @src());
 }
 
@@ -84,7 +84,7 @@ test "day 5" {
     //_ = example;
     //const input = @embedFile("day5input.txt");
     try expected_result(example,
-        \\ part1 =\ split.first,"\n\n" Unc phi{(ints reshape,[inf 2] ) ints Table Flip in.closed} \ transpose Reduce or sum
+        \\ part1 =\ split.first,"\n\n" Unc d2{(ints reshape,[inf 2] ) ints Table Flip in.closed} \ transpose Reduce or sum
         \\ part2 =\ split.first,"\n\n" first ints reshape,[inf 2] sort.vec MapAccum,0 {m, [a b] -> a m |> max rsub,b+1 max,0  } {m, [a b] -> b m |> add,1 |delta max } sum
         \\ \ part1 ** part2
     , "[3 14]", @src());
