@@ -143,8 +143,12 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
 
 pub fn parseProgram(a: std.mem.Allocator, source: []const u8) !Instruction {
     const instructions = try parse(a, source);
-    if (instructions.len != 1 or instructions[0] != .scope) return error.InvalidSyntax;
-    return instructions[0];
+    if (instructions.len != 1) return error.InvalidSyntax;
+    if (instructions[0] == .scope) return instructions[0];
+    // A lone function such as `keep` or `take,3` needs no scope declaration: its arity is known.
+    if (instructions[0] == .literal) return error.InvalidSyntax;
+    const arity = @import("runtime.zig").functionArity(instructions[0]) orelse return error.InvalidSyntax;
+    return .{ .scope = .{ .arity = arity, .instructions = instructions } };
 }
 
 // Substitute only dotted placeholder segments in identifier tokens, preserving literals.
