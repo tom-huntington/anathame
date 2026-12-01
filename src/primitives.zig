@@ -20,7 +20,7 @@ pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "literal_eval")) return 1;
     if (std.mem.eql(u8, name, "literal_eval.pad")) return 2;
     if (std.mem.eql(u8, name, "env")) return 1;
-    if (std.mem.eql(u8, name, "deduplicate")) return 1;
+    if (std.mem.eql(u8, name, "deduplicate") or std.mem.eql(u8, name, "unkeep")) return 1;
     if (std.mem.eql(u8, name, "eye")) return 1;
     if (std.mem.eql(u8, name, "shape")) return 1;
     if (std.mem.eql(u8, name, "adjacency_matrix")) return 1;
@@ -384,7 +384,7 @@ pub fn lookup(name: []const u8) ?Function {
     const axis_monomorphic = @import("builtins/axis_monomorphic.zig");
     inline for (.{ pervasives, axis_polymorphic, axis_monomorphic }) |implementations| {
         inline for (comptime std.meta.declarations(implementations)) |decl| {
-            if (comptime std.mem.eql(u8, decl, "keepComponents") or std.mem.eql(u8, decl, "unconsComponents") or std.mem.eql(u8, decl, "unsnocComponents") or std.mem.eql(u8, decl, "selectComponents") or std.mem.eql(u8, decl, "indexinComponents") or std.mem.eql(u8, decl, "sortComponents") or std.mem.eql(u8, decl, "deduplicateComponents") or std.mem.eql(u8, decl, "arrayShape") or std.mem.eql(u8, decl, "extractNumbers")) continue;
+            if (comptime std.mem.eql(u8, decl, "keepComponents") or std.mem.eql(u8, decl, "unconsComponents") or std.mem.eql(u8, decl, "unsnocComponents") or std.mem.eql(u8, decl, "selectComponents") or std.mem.eql(u8, decl, "indexinComponents") or std.mem.eql(u8, decl, "sortComponents") or std.mem.eql(u8, decl, "deduplicateComponents") or std.mem.eql(u8, decl, "unkeepComponents") or std.mem.eql(u8, decl, "arrayShape") or std.mem.eql(u8, decl, "extractNumbers")) continue;
             if (std.mem.eql(u8, name, decl)) return &@field(implementations, decl);
         }
     }

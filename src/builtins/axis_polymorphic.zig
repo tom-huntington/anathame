@@ -800,6 +800,58 @@ pub fn keep(a: std.mem.Allocator, x: Value, counts: Value) !Value {
     return .{ .data = data, .shape = shape };
 }
 
+/// Uiua un keep: collapse runs of equal adjacent items into (counts, items).
+pub fn unkeep(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    if (x.tuple != null) return error.ExpectedArray;
+    if (x.shape.len == 0) return error.InvalidInput;
+    return unkeepComponents(a, x, 0);
+}
+
+/// Inverse of keepComponents: an item is every cell at one position along the axis,
+/// so `keep` of the returned counts rebuilds the array.
+pub fn unkeepComponents(a: std.mem.Allocator, x: Value, dimensions: usize) !Value {
+    if (x.tuple != null) return error.ExpectedArray;
+    if (dimensions >= x.shape.len) return error.InvalidAxis;
+    const axis = x.shape.len - dimensions - 1;
+    const width = x.shape[axis];
+    var outer: usize = 1;
+    for (x.shape[0..axis]) |dim| outer = try std.math.mul(usize, outer, dim);
+    var cell_size: usize = 1;
+    for (x.shape[axis + 1 ..]) |dim| cell_size = try std.math.mul(usize, cell_size, dim);
+    const Same = struct {
+        fn item(v: Value, rows: usize, w: usize, size: usize, i: usize, j: usize) bool {
+            for (0..rows) |row| {
+                const l = v.data[(row * w + i) * size ..][0..size];
+                const r = v.data[(row * w + j) * size ..][0..size];
+                // Uiua treats all NaNs as equal.
+                for (l, r) |p, q| if (!(p == q or (std.math.isNan(p) and std.math.isNan(q)))) return false;
+            }
+            return true;
+        }
+    };
+    var starts: std.ArrayList(usize) = .empty;
+    defer starts.deinit(a);
+    for (0..width) |i| {
+        if (i == 0 or !Same.item(x, outer, width, cell_size, i - 1, i)) try starts.append(a, i);
+    }
+    const new_width = starts.items.len;
+    const counts = try a.alloc(f64, new_width);
+    for (starts.items, 0..) |start, k| {
+        const end = if (k + 1 < new_width) starts.items[k + 1] else width;
+        counts[k] = @floatFromInt(end - start);
+    }
+    const shape = try a.dupe(usize, x.shape);
+    shape[axis] = new_width;
+    const data = try a.alloc(f64, outer * new_width * cell_size);
+    for (0..outer) |row| {
+        for (starts.items, 0..) |start, k| {
+            @memcpy(data[(row * new_width + k) * cell_size ..][0..cell_size], x.data[(row * width + start) * cell_size ..][0..cell_size]);
+        }
+    }
+    const count_shape = try a.dupe(usize, &.{new_width});
+    return .{ .tuple = try a.dupe(Value, &.{ .{ .data = counts, .shape = count_shape }, .{ .data = data, .shape = shape } }) };
+}
+
 fn keepSize(n: f64) !usize {
     if (!std.math.isFinite(n) or n >= @as(f64, @floatFromInt(std.math.maxInt(usize)))) return error.InvalidInput;
     return @intFromFloat(n);
