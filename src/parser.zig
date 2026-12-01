@@ -211,6 +211,7 @@ fn validDefinitionName(name: []const u8) bool {
     return true;
 }
 
+const fmt = @import("fmt.zig");
 const Combinator = enum { n, nu, s, sig, b, phi, psi, d, delta, d2, phi1, x, chi };
 
 fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: bool, root: bool, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror![]const Instruction {
@@ -220,14 +221,14 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         // Prefix combinators: comb(a b c) == (a |comb b c), comb{a b c} == {a |comb b c}.
         var prefix_combinator: ?Combinator = null;
         if (lexer.offset < lexer.source.len and (lexer.source[lexer.offset] == '(' or lexer.source[lexer.offset] == '{') and !names.contains(token)) {
-            if (std.meta.stringToEnum(Combinator, token)) |kind| {
+            if (std.meta.stringToEnum(Combinator, fmt.asciiName(token))) |kind| {
                 prefix_combinator = kind;
                 token = (try lexer.next()).?;
             }
         }
         const yeild = std.mem.eql(u8, token, "~>");
         const combinator_token = if (yeild) (try lexer.next()) orelse return error.ExpectedFunction else token;
-        if (combinator_token[0] == '|') if (std.meta.stringToEnum(Combinator, combinator_token[1..])) |kind| {
+        if (combinator_token[0] == '|') if (std.meta.stringToEnum(Combinator, fmt.asciiName(combinator_token[1..]))) |kind| {
             if (result.items.len == 0 or result.items[result.items.len - 1] == .combinator) return error.ExpectedFunction;
             try result.append(a, .{ .combinator = .{ .kind = kind, .yeild = yeild } });
             continue;

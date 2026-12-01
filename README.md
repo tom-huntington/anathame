@@ -9,7 +9,8 @@ Which combinator is specified infix `|comb`
 a |comb1 b c |comb2 d = comb2(comb1(a b c) d)
 ```
 
-The diagrams at https://www.uiua.org/docs/combinators are most helpful. `|b` and `|b₁` are implicit. Combinators are written with ASCII names, e.g. `|sig`, `|phi1`, `|chi`.
+The diagrams at https://www.uiua.org/docs/combinators are most helpful. `|b` and `|b₁` are implicit. Combinators are written with ASCII names, e.g. `|sig`, `|phi1`, `|chi`, or their Unicode spellings `|σ`, `|φ₁`, `|χ`.
+`anathame fmt <file>...` rewrites ASCII names to Unicode; `watch` does this automatically on each change.
 The 3-function combinators check the first function's arity: `|d2`/`|x` take a monadic one, `|chi`/`|phi1` a dyadic one.
 
 | Arity pattern | Combinator  | Definition |

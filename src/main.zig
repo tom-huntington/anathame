@@ -28,10 +28,17 @@ pub fn main(init: std.process.Init) !void {
     const args = positional.items;
     if (args.len >= 2 and std.mem.eql(u8, args[1], "watch")) return watch(&memory, init.io, raw_args, args[2..]);
     if (args.len >= 2 and std.mem.eql(u8, args[1], "run")) return run(&memory, init.io, args[2..]);
+    if (args.len >= 3 and std.mem.eql(u8, args[1], "fmt")) {
+        for (args[2..]) |path| _ = formatFile(a, init.io, path) catch |err| {
+            std.debug.print("{s}: {s}\n", .{ path, @errorName(err) });
+            std.process.exit(1);
+        };
+        return;
+    }
     const is_test = args.len >= 2 and std.mem.eql(u8, args[1], "test");
     const is_eval = args.len >= 2 and std.mem.eql(u8, args[1], "eval");
     if ((!is_eval and !is_test) or args.len < (if (is_test) @as(usize, 4) else 3)) {
-        std.debug.print("Usage: anathame [--env NAME=value] eval <code> [first-value] [second-value]\n       anathame [--env NAME=value] test <code> [first-value] [second-value] <expected>\n       anathame [--env NAME=value] run <file> [-x \"string\" | -x path] [-y \"string\" | -y path]\n       anathame [--env NAME=value] watch <file> [-x \"string\" | -x path] [-y \"string\" | -y path]\n", .{});
+        std.debug.print("Usage: anathame [--env NAME=value] eval <code> [first-value] [second-value]\n       anathame [--env NAME=value] test <code> [first-value] [second-value] <expected>\n       anathame [--env NAME=value] run <file> [-x \"string\" | -x path] [-y \"string\" | -y path]\n       anathame [--env NAME=value] watch <file> [-x \"string\" | -x path] [-y \"string\" | -y path]\n       anathame fmt <file>...\n", .{});
         return error.InvalidArguments;
     }
     const input_end = if (is_test) args.len - 1 else args.len;
@@ -175,6 +182,13 @@ fn watch(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, raw_arg
             stamps[i] = stat.mtime.nanoseconds;
         }
         if (changed) {
+            // Formatting rewrites the file; record the new mtime so it does not trigger a rerun.
+            const checkpoint = memory.checkpoint();
+            const formatted = formatFile(memory.allocator(), io, options.file) catch false;
+            memory.restore(checkpoint);
+            if (formatted) if (std.Io.Dir.cwd().statFile(io, options.file, .{})) |stat| {
+                stamps[0] = stat.mtime.nanoseconds;
+            } else |_| {};
             std.debug.print("\n\u{2500}\u{2500} {s} \u{2500}\u{2500}\n", .{options.file});
             var child = try std.process.spawn(io, .{ .argv = argv });
             const term = try child.wait(io);
@@ -209,4 +223,14 @@ fn runOnce(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, optio
         std.process.exit(1);
     };
     try writeOutput(memory, io, result, "");
+}
+
+/// Rewrites ASCII combinator names in `path` to Unicode. Returns whether the file changed.
+fn formatFile(a: std.mem.Allocator, io: std.Io, path: []const u8) !bool {
+    const cwd = std.Io.Dir.cwd();
+    const source = try cwd.readFileAlloc(io, path, a, .unlimited);
+    const formatted = try @import("anathame").fmt.format(a, source);
+    if (std.mem.eql(u8, source, formatted)) return false;
+    try cwd.writeFile(io, .{ .sub_path = path, .data = formatted });
+    return true;
 }

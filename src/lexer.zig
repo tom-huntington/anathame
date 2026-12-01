@@ -46,7 +46,8 @@ pub const Lexer = struct {
             if (self.source[self.offset] == '>') {
                 self.offset += 1;
             } else {
-                while (self.offset < self.source.len and std.ascii.isAlphanumeric(self.source[self.offset])) self.offset += 1;
+                // Non-ASCII bytes allow Unicode combinator names such as `|σ` and `|φ₁`.
+                while (self.offset < self.source.len and (std.ascii.isAlphanumeric(self.source[self.offset]) or self.source[self.offset] >= 0x80)) self.offset += 1;
             }
             return self.source[start..self.offset];
         }
