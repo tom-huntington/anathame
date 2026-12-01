@@ -26,10 +26,11 @@ pub fn main(init: std.process.Init) !void {
         }
     }
     const args = positional.items;
+    if (args.len >= 2 and std.mem.eql(u8, args[1], "watch")) return watch(&memory, init.io, raw_args, args[2..]);
     const is_test = args.len >= 2 and std.mem.eql(u8, args[1], "test");
     const is_eval = args.len >= 2 and std.mem.eql(u8, args[1], "eval");
     if ((!is_eval and !is_test) or args.len < (if (is_test) @as(usize, 4) else 3)) {
-        std.debug.print("Usage: anathame [--env NAME=value] eval <code> [first-value] [second-value]\n       anathame [--env NAME=value] test <code> [first-value] [second-value] <expected>\n", .{});
+        std.debug.print("Usage: anathame [--env NAME=value] eval <code> [first-value] [second-value]\n       anathame [--env NAME=value] test <code> [first-value] [second-value] <expected>\n       anathame [--env NAME=value] watch <file> [-x value | -X path] [-y value | -Y path]\n", .{});
         return error.InvalidArguments;
     }
     const input_end = if (is_test) args.len - 1 else args.len;
@@ -53,7 +54,7 @@ pub fn main(init: std.process.Init) !void {
 
 fn writeOutput(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, values: []const runtime.Value, prefix: []const u8) !void {
     var buffer: [4096]u8 = undefined;
-    var output = std.Io.File.Writer.init(.stdout(), io, &buffer);
+    var output = std.Io.File.Writer.initStreaming(.stdout(), io, &buffer);
     try output.interface.writeAll(prefix);
     for (values, 0..) |v, i| {
         if (i > 0) try output.interface.writeAll("\n");
@@ -66,4 +67,107 @@ fn writeOutput(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, v
     }
     try output.interface.writeAll("\n");
     try output.interface.flush();
+}
+
+const Input = union(enum) { literal: []const u8, path: []const u8 };
+
+const WatchOptions = struct {
+    file: []const u8,
+    x: ?Input = null,
+    y: ?Input = null,
+    once: bool = false,
+
+    fn parse(args: []const []const u8) !WatchOptions {
+        var file: ?[]const u8 = null;
+        var options: WatchOptions = .{ .file = undefined };
+        var index: usize = 0;
+        while (index < args.len) : (index += 1) {
+            const argument = args[index];
+            if (std.mem.eql(u8, argument, "--once")) {
+                options.once = true;
+                continue;
+            }
+            const flag = for ([_][]const u8{ "-x", "-X", "-y", "-Y" }) |f| {
+                if (std.mem.eql(u8, argument, f)) break f;
+            } else null;
+            if (flag) |f| {
+                index += 1;
+                if (index == args.len) return error.ExpectedFlagValue;
+                const input: Input = if (f[1] == 'X' or f[1] == 'Y') .{ .path = args[index] } else .{ .literal = args[index] };
+                if (f[1] == 'x' or f[1] == 'X') options.x = input else options.y = input;
+            } else if (file == null) {
+                file = argument;
+            } else return error.InvalidArguments;
+        }
+        options.file = file orelse return error.InvalidArguments;
+        if (options.y != null and options.x == null) return error.SecondValueWithoutFirst;
+        return options;
+    }
+
+    /// Paths whose modification should trigger a rerun.
+    fn paths(options: WatchOptions, buffer: *[3][]const u8) []const []const u8 {
+        var len: usize = 0;
+        buffer[len] = options.file;
+        len += 1;
+        for ([_]?Input{ options.x, options.y }) |input| if (input) |i| if (i == .path) {
+            buffer[len] = i.path;
+            len += 1;
+        };
+        return buffer[0..len];
+    }
+};
+
+/// Reruns the program whenever the watched files change. Each run happens in a
+/// child process because evaluation has no error recovery: a crash or panic
+/// only ends that run.
+fn watch(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, raw_args: []const []const u8, args: []const []const u8) !void {
+    const options = WatchOptions.parse(args) catch |err| {
+        std.debug.print("{s}\nUsage: anathame [--env NAME=value] watch <file> [-x value | -X path] [-y value | -Y path]\n", .{@errorName(err)});
+        std.process.exit(1);
+    };
+    if (options.once) return runOnce(memory, io, options);
+
+    const a = memory.allocator();
+    const argv = try a.alloc([]const u8, raw_args.len + 1);
+    argv[0] = try std.process.executablePathAlloc(io, a);
+    @memcpy(argv[1..raw_args.len], raw_args[1..]);
+    argv[raw_args.len] = "--once";
+
+    var buffer: [3][]const u8 = undefined;
+    const paths = options.paths(&buffer);
+    var stamps: [3]?i96 = .{ null, null, null };
+    while (true) {
+        var changed = false;
+        for (paths, 0..) |path, i| {
+            // A missing file is usually an editor mid-save; wait for it to return.
+            const stat = std.Io.Dir.cwd().statFile(io, path, .{}) catch continue;
+            if (stamps[i] != stat.mtime.nanoseconds) changed = true;
+            stamps[i] = stat.mtime.nanoseconds;
+        }
+        if (changed) {
+            std.debug.print("\n\u{2500}\u{2500} {s} \u{2500}\u{2500}\n", .{options.file});
+            var child = try std.process.spawn(io, .{ .argv = argv });
+            const term = try child.wait(io);
+            if (!term.success()) std.debug.print("({f})\n", .{term});
+        }
+        try io.sleep(.fromMilliseconds(100), .awake);
+    }
+}
+
+fn runOnce(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, options: WatchOptions) !void {
+    const a = memory.allocator();
+    const cwd = std.Io.Dir.cwd();
+    const code = try cwd.readFileAlloc(io, options.file, a, .unlimited);
+    var values: std.ArrayList([]const u8) = .empty;
+    for ([_]?Input{ options.x, options.y }) |input| if (input) |i| try values.append(a, switch (i) {
+        .literal => |literal| literal,
+        // File contents become a string literal argument.
+        .path => |path| try std.fmt.allocPrint(a, "\"{f}\"", .{std.zig.fmtString(try cwd.readFileAlloc(io, path, a, .unlimited))}),
+    });
+    const input = if (values.items.len == 0) null else try std.mem.join(a, "; ", values.items);
+    const result = runtime.evaluate(memory, code, input) catch |err| {
+        std.debug.print("{s}\n", .{@errorName(err)});
+        std.process.exit(1);
+    };
+    try writeOutput(memory, io, result, "");
 }
