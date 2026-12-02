@@ -52,6 +52,7 @@ which can be inserted into a tacit expression computing `a -> b -> c` to yeild a
 `Recurse` a triadic HOF for structured recursion https://www.uiua.org/docs/recur.
 
 Partial application is comma `add,1` and binds to the trailing parameters.
+Caret `sub^1` binds to the leading parameters: `\ sub^1` on `3` returns `-2`.
 
 `->` is a lambda. The body can be a value expression (c sytnax is supported)
 or a tacit function expression (curried into a dyadic function).
