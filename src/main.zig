@@ -199,8 +199,8 @@ fn runOnce(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, optio
     var values: std.ArrayList([]const u8) = .empty;
     for ([_]?Input{ options.x, options.y }) |input| if (input) |i| try values.append(a, switch (i) {
         .literal => |literal| literal,
-        // File contents become a string literal argument.
-        .path => |path| try std.fmt.allocPrint(a, "\"{f}\"", .{std.zig.fmtString(try cwd.readFileAlloc(io, path, a, .unlimited))}),
+        // File contents become a string literal argument, without the final newline.
+        .path => |path| try std.fmt.allocPrint(a, "\"{f}\"", .{std.zig.fmtString(stripFinalNewline(try cwd.readFileAlloc(io, path, a, .unlimited)))}),
     });
     const input = if (values.items.len == 0) null else try std.mem.join(a, "; ", values.items);
     const result = runtime.evaluate(memory, code, input) catch |err| {
@@ -208,6 +208,13 @@ fn runOnce(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, optio
         std.process.exit(1);
     };
     try writeOutput(memory, io, result, "");
+}
+
+/// Removes one trailing `\n` or `\r\n`.
+fn stripFinalNewline(text: []const u8) []const u8 {
+    if (!std.mem.endsWith(u8, text, "\n")) return text;
+    const without = text[0 .. text.len - 1];
+    return if (std.mem.endsWith(u8, without, "\r")) without[0 .. without.len - 1] else without;
 }
 
 /// Rewrites ASCII combinator names in `path` to Unicode. Returns whether the file changed.

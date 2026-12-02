@@ -1,4 +1,4 @@
-part1 =\ less,6 |σ keep prepend,0 Pairwise Flip sub dec mod,6 inc sum
+part1 =\ prepend,0 Pairwise Flip sub dec mod,6 inc sum
 # 4HbQ
 part2 =\ Reduce min |φ (length mul,6) add sub,5
 \ indexin^"roygbv" part1∗part2
