@@ -352,7 +352,7 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             else
                 Value{};
             const modified = try evaluateScope(memory, &.{under.function.*}, transformed_x, transformed_y);
-            const temporary = try evaluateScope(memory, &.{.{ .primitive = under.inverse }}, modified, .{});
+            const temporary = try evaluateScope(memory, &.{under.inverse.*}, modified, .{});
             result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
             first_function = false;
             retain_x = false;

@@ -14,7 +14,7 @@ pub const Instruction = union(enum) {
     partition: *const Instruction,
     split: *const Instruction,
     sort_with: *const Instruction,
-    under: struct { transform: *const Instruction, function: *const Instruction, inverse: []const u8 },
+    under: struct { transform: *const Instruction, function: *const Instruction, inverse: *const Instruction },
     scan: struct { function: *const Instruction, exclusive: bool = false },
     partials: *const Instruction,
     find: *const Instruction,
@@ -836,8 +836,17 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
         } else if (std.mem.eql(u8, name, "UnDer")) {
             const transform = result.pop() orelse return error.ExpectedFunction;
             const function = result.pop() orelse return error.ExpectedFunction;
-            if (transform != .primitive) return error.NoInverse;
-            const inverse = @import("primitives.zig").inverses.get(transform.primitive) orelse return error.NoInverse;
+            // Like uiua, a constant-bound add or sub is undone by the other with the same constant.
+            const inverse: Instruction = switch (transform) {
+                .primitive => |primitive| .{ .primitive = @import("primitives.zig").inverses.get(primitive) orelse return error.NoInverse },
+                .partial => |partial| if (std.mem.eql(u8, partial.name, "add"))
+                    .{ .partial = .{ .name = "sub", .argument = partial.argument } }
+                else if (std.mem.eql(u8, partial.name, "sub"))
+                    .{ .partial = .{ .name = "add", .argument = partial.argument } }
+                else
+                    return error.NoInverse,
+                else => return error.NoInverse,
+            };
             const arity = @import("runtime.zig").functionArity(function) orelse return error.ExpectedFunction;
             if (@import("runtime.zig").functionArity(transform) != 1 or (arity != 1 and arity != 2)) return error.WrongNumberOfArguments;
             if (instruction == .partial and arity != 2) return error.WrongNumberOfArguments;
@@ -845,7 +854,9 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
             transform_ptr.* = transform;
             const function_ptr = try a.create(Instruction);
             function_ptr.* = function;
-            var bound: Instruction = .{ .under = .{ .transform = transform_ptr, .function = function_ptr, .inverse = inverse } };
+            const inverse_ptr = try a.create(Instruction);
+            inverse_ptr.* = inverse;
+            var bound: Instruction = .{ .under = .{ .transform = transform_ptr, .function = function_ptr, .inverse = inverse_ptr } };
             if (instruction == .partial) {
                 const under = try a.create(Instruction);
                 under.* = bound;
