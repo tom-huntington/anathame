@@ -58,7 +58,7 @@ pub fn arity(name: []const u8) ?usize {
         .{ "prepend", {} },         .{ "indexin", {} },       .{ "select", {} },         .{ "split", {} },
         .{ "split.first", {} },     .{ "keep", {} },          .{ "radix", {} },          .{ "re.Matches", {} },
         .{ "re.Findall", {} },      .{ "convolve.same", {} }, .{ "convolve.valid", {} }, .{ "convolve.full", {} },
-        .{ "cartesian_pow", {} },   .{ "compare", {} },
+        .{ "cartesian_pow", {} },   .{ "compare", {} },       .{ "cons", {} },
     });
     if (dyadic.has(name)) return 2;
     // Every registered product variant takes two arrays.
@@ -397,6 +397,7 @@ pub fn lookup(name: []const u8) ?Function {
     if (std.mem.eql(u8, name, "multiply")) return &pervasives.mul;
     if (std.mem.eql(u8, name, "subtract")) return &pervasives.sub;
     if (std.mem.eql(u8, name, "modulo")) return &pervasives.mod;
+    if (std.mem.eql(u8, name, "cons")) return &axis_polymorphic.prepend;
     return null;
 }
 
