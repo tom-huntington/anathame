@@ -38,7 +38,7 @@ pub fn main(init: std.process.Init) !void {
     const is_test = args.len >= 2 and std.mem.eql(u8, args[1], "test");
     const is_eval = args.len >= 2 and std.mem.eql(u8, args[1], "eval");
     if ((!is_eval and !is_test) or args.len < (if (is_test) @as(usize, 4) else 3)) {
-        std.debug.print("Usage: anathame [--env NAME=value] eval <code> [first-value] [second-value]\n       anathame [--env NAME=value] test <code> [first-value] [second-value] <expected>\n       anathame [--env NAME=value] run <file> [-x \"string\" | -x path] [-y \"string\" | -y path]\n       anathame [--env NAME=value] watch <file> [-x \"string\" | -x path] [-y \"string\" | -y path]\n       anathame fmt <file>...\n", .{});
+        std.debug.print("Usage: anathame [--env NAME=value] eval <code> [first-value] [second-value]\n       anathame [--env NAME=value] test <code> [first-value] [second-value] <expected>\n       anathame [--env NAME=value] run <file> [-x value | -x @path] [-y value | -y @path]\n       anathame [--env NAME=value] watch <file> [-x value | -x @path] [-y value | -y @path]\n       anathame fmt <file>...\n", .{});
         return error.InvalidArguments;
     }
     const input_end = if (is_test) args.len - 1 else args.len;
@@ -99,9 +99,9 @@ const WatchOptions = struct {
             if (is_x or std.mem.eql(u8, argument, "-y")) {
                 index += 1;
                 if (index == args.len) return error.ExpectedFlagValue;
-                // Strings, numbers and arrays are values; anything else names a file.
+                // `@path` names a file; anything else is a value.
                 const value = args[index];
-                const input: Input = if (isValue(value)) .{ .literal = value } else .{ .path = value };
+                const input: Input = if (std.mem.startsWith(u8, value, "@")) .{ .path = value[1..] } else .{ .literal = value };
                 if (is_x) options.x = input else options.y = input;
             } else if (file == null) {
                 file = argument;
@@ -109,26 +109,11 @@ const WatchOptions = struct {
         }
         options.file = file orelse return error.InvalidArguments;
         if (options.y != null and options.x == null) return error.SecondValueWithoutFirst;
-        // `-x test.y=1.txt` implies `-y 1` unless -y was given.
+        // `-x @test.y=1.txt` implies `-y 1` unless -y was given.
         if (options.y == null) if (options.x) |x| if (x == .path) if (embeddedArgument(x.path, "y")) |value| {
             options.y = .{ .literal = value };
         };
         return options;
-    }
-
-    /// Whether a -x/-y argument is a value rather than a path: a quoted string,
-    /// an array (`[1 2]`), or a number or number strand (`2`, `-1.5`, `1_2`).
-    /// `2.in` is a path because it contains letters.
-    fn isValue(argument: []const u8) bool {
-        if (argument.len == 0) return false;
-        if (argument[0] == '"' or argument[0] == '[') return true;
-        var has_digit = false;
-        for (argument) |c| switch (c) {
-            '0'...'9' => has_digit = true,
-            '-', '.', '_', ' ' => {},
-            else => return false,
-        };
-        return has_digit;
     }
 
     /// Finds a `.name=value.` segment in the basename of `path`.
@@ -159,7 +144,7 @@ const WatchOptions = struct {
 /// only ends that run.
 fn watch(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, raw_args: []const []const u8, args: []const []const u8) !void {
     const options = WatchOptions.parse(args) catch |err| {
-        std.debug.print("{s}\nUsage: anathame [--env NAME=value] watch <file> [-x \"string\" | -x path] [-y \"string\" | -y path]\n", .{@errorName(err)});
+        std.debug.print("{s}\nUsage: anathame [--env NAME=value] watch <file> [-x value | -x @path] [-y value | -y @path]\n", .{@errorName(err)});
         std.process.exit(1);
     };
     if (options.once) return runOnce(memory, io, options);
@@ -201,7 +186,7 @@ fn watch(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, raw_arg
 /// Runs the program once, with the same arguments as watch.
 fn run(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, args: []const []const u8) !void {
     const options = WatchOptions.parse(args) catch |err| {
-        std.debug.print("{s}\nUsage: anathame [--env NAME=value] run <file> [-x \"string\" | -x path] [-y \"string\" | -y path]\n", .{@errorName(err)});
+        std.debug.print("{s}\nUsage: anathame [--env NAME=value] run <file> [-x value | -x @path] [-y value | -y @path]\n", .{@errorName(err)});
         std.process.exit(1);
     };
     return runOnce(memory, io, options);
