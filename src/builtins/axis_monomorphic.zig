@@ -142,6 +142,26 @@ pub fn flatten(a: std.mem.Allocator, x: Value, _: Value) !Value {
     return .{ .data = x.data, .shape = try a.dupe(usize, &.{x.data.len}) };
 }
 
+/// Remove leading and trailing Unicode whitespace from a vector of code points.
+pub fn strip(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    if (x.tuple != null or x.shape.len != 1) return error.InvalidInput;
+    var start: usize = 0;
+    var end = x.data.len;
+    while (start < end and isWhitespace(x.data[start])) start += 1;
+    while (end > start and isWhitespace(x.data[end - 1])) end -= 1;
+    return .{ .data = x.data[start..end], .shape = try a.dupe(usize, &.{end - start}) };
+}
+
+/// Whether a code point has the Unicode White_Space property.
+fn isWhitespace(number: f64) bool {
+    if (!(number >= 0 and number <= 0x3000) or @trunc(number) != number) return false;
+    const code_point: u32 = @intFromFloat(number);
+    return switch (code_point) {
+        0x09...0x0D, 0x20, 0x85, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000 => true,
+        else => false,
+    };
+}
+
 /// Remove every length-one axis without changing the array's data.
 pub fn squeeze(a: std.mem.Allocator, x: Value, _: Value) !Value {
     if (x.tuple != null) return error.ExpectedArray;
