@@ -565,10 +565,14 @@ pub fn @"split.first"(a: std.mem.Allocator, x: Value, delimiter: Value) !Value {
     return splitImpl(a, x, delimiter, true);
 }
 
-fn splitImpl(a: std.mem.Allocator, x: Value, delimiter: Value, first_only: bool) !Value {
-    if (x.tuple != null or x.shape.len != 1 or delimiter.tuple != null or
+fn splitImpl(a: std.mem.Allocator, input: Value, delimiter: Value, first_only: bool) !Value {
+    if (input.tuple != null or input.shape.len != 1 or delimiter.tuple != null or
         delimiter.shape.len > 1 or delimiter.data.len == 0 or
         (delimiter.shape.len == 0 and delimiter.data.len != 1)) return error.InvalidInput;
+    // Ignore a single trailing newline so text input splits into rectangular lines.
+    var x = input;
+    if (!first_only and delimiter.shape.len == 0 and delimiter.data[0] == '\n' and
+        x.data.len > 0 and x.data[x.data.len - 1] == '\n') x.data = x.data[0 .. x.data.len - 1];
     var pieces: std.ArrayList(Value) = .empty;
     defer pieces.deinit(a);
     errdefer for (pieces.items) |piece| a.free(piece.shape);
