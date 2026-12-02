@@ -64,6 +64,17 @@ if (-not (Test-Path -LiteralPath $inputPath)) {
     }
     [System.IO.File]::WriteAllText($inputPath, $content, $utf8)
     Write-Host "Saved $inputPath"
+
+    # Show the fresh input, truncating lines so they don't wrap.
+    $width = 120
+    try { if ([Console]::WindowWidth -gt 1) { $width = [Console]::WindowWidth } } catch {}
+    $ellipsis = [char]0x2026
+    foreach ($line in ($content.TrimEnd("`r", "`n") -split '\r?\n')) {
+        if ($line.Length -ge $width) {
+            $line = $line.Substring(0, $width - 2) + $ellipsis
+        }
+        Write-Host $line
+    }
 }
 
 if (-not (Test-Path -LiteralPath $part1Path) -or
