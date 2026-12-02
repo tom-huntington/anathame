@@ -186,7 +186,7 @@ test "day 9" {
         \\ area =\ Unc.vec {sub abs} add,1 Unc mul
         \\ part1 =\ ints2d combinations.vec area Reduce max
         \\ proj =\ area negate
-        \\ normalize =\ UnDer transpose sort
+        \\ normalize =\ ApplyUnder sort transpose
         \\ optimize =\ Sort.by proj
         \\ part2 =\ ints2d \ first.vec |sig join \ Pairwise couple optimize normalize |phi (combinations.vec optimize normalize) \\ green ->\ Find.mat ([[p q] [r s]] -> green |> MapFold.mat and (([[x y] [u v]] -> p<u && q<v && r>x && s>y ) not)  ) area
         \\ \ part1 ** part2

@@ -833,9 +833,9 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
                 .{ .partial = .{ .name = product_name, .argument = instruction.partial.argument } }
             else
                 .{ .primitive = product_name });
-        } else if (std.mem.eql(u8, name, "UnDer")) {
-            const transform = result.pop() orelse return error.ExpectedFunction;
+        } else if (std.mem.eql(u8, name, "ApplyUnder")) {
             const function = result.pop() orelse return error.ExpectedFunction;
+            const transform = result.pop() orelse return error.ExpectedFunction;
             // Like uiua, a constant-bound add or sub is undone by the other with the same constant.
             const inverse: Instruction = switch (transform) {
                 .primitive => |primitive| .{ .primitive = @import("primitives.zig").inverses.get(primitive) orelse return error.NoInverse },
