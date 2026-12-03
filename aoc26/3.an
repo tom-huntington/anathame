@@ -1,0 +1,7 @@
+\ lines eq,@# where \ combinations.vec \ Filter.mat (Unc.vec rsub Unc eq) Focus,[: : 1] reverse |σ memberof.mat sum
+
+# Aliases used
+# lines = split,@\n
+# combinations = Tuples.comp,2 less
+# Filter = Λ\ 𝕗 |σ keep.comp
+# rsub = Flip sub
