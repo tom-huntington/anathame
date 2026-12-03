@@ -137,6 +137,15 @@ pub fn pick(a: std.mem.Allocator, source: Value, indices: Value) !Value {
     return .{ .data = data, .shape = shape };
 }
 
+/// Like `pick`, but a `:` index selects the whole axis: `slice,[: 1]` is the second column of a matrix.
+/// Returns the part of the array that `Focus` would apply its function to.
+pub fn slice(a: std.mem.Allocator, source: Value, indices: Value) !Value {
+    const selection = try @import("hofs.zig").Selection.init(a, source, indices);
+    defer a.free(selection.offsets);
+    errdefer a.free(selection.shape);
+    return selection.get(a, source);
+}
+
 fn selectionIndex(index: f64, size: usize) !usize {
     if (!std.math.isFinite(index) or @trunc(index) != index) return error.InvalidInput;
     const limit: f64 = @floatFromInt(size);

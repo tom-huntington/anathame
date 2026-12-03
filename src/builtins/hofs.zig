@@ -1001,60 +1001,83 @@ pub fn recurse(memory: *ReservedBumpAllocator, initial: Value, functions: @Field
     return @import("../memory.zig").ReturnImpl(memory, checkpoint, result);
 }
 
+/// The cells of `x` that `pick` would select with `indices`, where a `:` index selects the whole axis.
+pub const Selection = struct {
+    /// Storage offsets of each selected cell, in row-major order of the sliced axes.
+    offsets: []const usize,
+    /// Each cell holds `width` contiguous numbers.
+    width: usize,
+    shape: []const usize,
+
+    pub fn init(a: std.mem.Allocator, x: Value, indices: Value) !Selection {
+        if (x.tuple != null or indices.tuple != null) return error.ExpectedArray;
+        if (indices.shape.len > 1) return error.InvalidInput;
+        const depth = indices.data.len;
+        if (depth > x.shape.len) return error.InvalidInput;
+        // Fixed axes contribute a constant offset; sliced axes are iterated.
+        var width: usize = 1;
+        for (x.shape[depth..]) |dim| width = try std.math.mul(usize, width, dim);
+        var base: usize = 0;
+        var stride = width;
+        const strides = try a.alloc(usize, depth);
+        defer a.free(strides);
+        var sliced: std.ArrayList(usize) = .empty;
+        defer sliced.deinit(a);
+        var k = depth;
+        while (k > 0) {
+            k -= 1;
+            strides[k] = stride;
+            if (runtime.isSlice(indices.data[k])) {
+                try sliced.append(a, k);
+            } else {
+                base += try std.math.mul(usize, try selectionIndex(indices.data[k], x.shape[k]), stride);
+            }
+            stride = try std.math.mul(usize, stride, x.shape[k]);
+        }
+        std.mem.reverse(usize, sliced.items);
+        const shape = try a.alloc(usize, sliced.items.len + x.shape.len - depth);
+        for (sliced.items, 0..) |axis, i| shape[i] = x.shape[axis];
+        @memcpy(shape[sliced.items.len..], x.shape[depth..]);
+        var count: usize = 1;
+        for (shape[0..sliced.items.len]) |dim| count *= dim;
+        const offsets = try a.alloc(usize, count);
+        const counter = try a.alloc(usize, sliced.items.len);
+        defer a.free(counter);
+        @memset(counter, 0);
+        for (offsets) |*offset| {
+            offset.* = base;
+            for (sliced.items, counter) |axis, index| offset.* += index * strides[axis];
+            var i = counter.len;
+            while (i > 0) {
+                i -= 1;
+                counter[i] += 1;
+                if (counter[i] < x.shape[sliced.items[i]]) break;
+                counter[i] = 0;
+            }
+        }
+        return .{ .offsets = offsets, .width = width, .shape = shape };
+    }
+
+    /// Copy the selected cells of `x` out into their own array.
+    pub fn get(self: Selection, a: std.mem.Allocator, x: Value) !Value {
+        const width = self.width;
+        const selected = try a.alloc(f64, self.offsets.len * width);
+        for (self.offsets, 0..) |offset, cell| @memcpy(selected[cell * width ..][0..width], x.data[offset..][0..width]);
+        return .{ .data = selected, .shape = self.shape };
+    }
+};
+
 /// Apply `function` to the part of `x` that `pick` would select with `indices`,
 /// and put the result back in its place. A `:` index selects the whole axis.
 pub fn focus(memory: *ReservedBumpAllocator, x: Value, indices: Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
-    if (x.tuple != null or indices.tuple != null) return error.ExpectedArray;
-    if (indices.shape.len > 1) return error.InvalidInput;
-    const depth = indices.data.len;
-    if (depth > x.shape.len) return error.InvalidInput;
     const a = memory.allocator();
-    // Fixed axes contribute a constant offset; sliced axes are iterated.
-    var width: usize = 1;
-    for (x.shape[depth..]) |dim| width = try std.math.mul(usize, width, dim);
-    var base: usize = 0;
-    var stride = width;
-    const strides = try a.alloc(usize, depth);
-    var sliced: std.ArrayList(usize) = .empty;
-    var k = depth;
-    while (k > 0) {
-        k -= 1;
-        strides[k] = stride;
-        if (runtime.isSlice(indices.data[k])) {
-            try sliced.append(a, k);
-        } else {
-            base += try std.math.mul(usize, try selectionIndex(indices.data[k], x.shape[k]), stride);
-        }
-        stride = try std.math.mul(usize, stride, x.shape[k]);
-    }
-    std.mem.reverse(usize, sliced.items);
-    const shape = try a.alloc(usize, sliced.items.len + x.shape.len - depth);
-    for (sliced.items, 0..) |axis, i| shape[i] = x.shape[axis];
-    @memcpy(shape[sliced.items.len..], x.shape[depth..]);
-    var count: usize = 1;
-    for (shape[0..sliced.items.len]) |dim| count *= dim;
-    // Storage offsets of each selected cell, in row-major order of the sliced axes.
-    const offsets = try a.alloc(usize, count);
-    const counter = try a.alloc(usize, sliced.items.len);
-    @memset(counter, 0);
-    for (offsets) |*offset| {
-        offset.* = base;
-        for (sliced.items, counter) |axis, index| offset.* += index * strides[axis];
-        var i = counter.len;
-        while (i > 0) {
-            i -= 1;
-            counter[i] += 1;
-            if (counter[i] < x.shape[sliced.items[i]]) break;
-            counter[i] = 0;
-        }
-    }
-    const selected = try a.alloc(f64, count * width);
-    for (offsets, 0..) |offset, cell| @memcpy(selected[cell * width ..][0..width], x.data[offset..][0..width]);
-    const focused: Value = .{ .data = selected, .shape = shape };
+    const selection = try Selection.init(a, x, indices);
+    const focused = try selection.get(a, x);
     const updated = try evaluateScope(memory, &.{function.*}, focused, .{});
-    if (updated.tuple != null or !std.mem.eql(usize, updated.shape, shape)) return shapeMismatch(@src().fn_name, &.{ focused, updated });
+    if (updated.tuple != null or !std.mem.eql(usize, updated.shape, selection.shape)) return shapeMismatch(@src().fn_name, &.{ focused, updated });
+    const width = selection.width;
     const data = try a.dupe(f64, x.data);
-    for (offsets, 0..) |offset, cell| @memcpy(data[offset..][0..width], updated.data[cell * width ..][0..width]);
+    for (selection.offsets, 0..) |offset, cell| @memcpy(data[offset..][0..width], updated.data[cell * width ..][0..width]);
     return .{ .data = data, .shape = x.shape };
 }
 
