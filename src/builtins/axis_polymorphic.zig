@@ -354,9 +354,23 @@ pub fn indexin(a: std.mem.Allocator, haystack: Value, needle: Value) !Value {
 
 /// Search selected components; matrix coordinates list the innermost axis first.
 pub fn indexinComponents(a: std.mem.Allocator, haystack: Value, needle: Value, dimensions: usize) !Value {
+    return searchComponents(a, haystack, needle, dimensions, false);
+}
+
+/// Whether each needle is in each trailing vector by default.
+pub fn memberof(a: std.mem.Allocator, haystack: Value, needle: Value) !Value {
+    return memberofComponents(a, haystack, needle, 1);
+}
+
+/// Like indexinComponents, but 1 where the needle is found and 0 where it is not.
+pub fn memberofComponents(a: std.mem.Allocator, haystack: Value, needle: Value, dimensions: usize) !Value {
+    return searchComponents(a, haystack, needle, dimensions, true);
+}
+
+fn searchComponents(a: std.mem.Allocator, haystack: Value, needle: Value, dimensions: usize, member: bool) !Value {
     if (haystack.tuple != null or needle.tuple != null) return error.InvalidInput;
     if (dimensions == 0) return error.InvalidAxis;
-    if (haystack.shape.len <= dimensions) return indexinCell(a, haystack, needle);
+    if (haystack.shape.len <= dimensions) return searchCell(a, haystack, needle, member);
     const frame = haystack.shape[0 .. haystack.shape.len - dimensions];
     const cell_shape = haystack.shape[frame.len..];
     var cells: usize = 1;
@@ -370,14 +384,14 @@ pub fn indexinComponents(a: std.mem.Allocator, haystack: Value, needle: Value, d
         break :blk buffer;
     } else haystack.data[0..size];
     defer if (cells == 0) a.free(prototype);
-    const first = try indexinCell(a, .{ .data = prototype, .shape = cell_shape }, needle);
+    const first = try searchCell(a, .{ .data = prototype, .shape = cell_shape }, needle, member);
     defer a.free(first.data);
     defer a.free(first.shape);
     const shape = try std.mem.concat(a, usize, &.{ frame, first.shape });
     const data = try a.alloc(f64, try std.math.mul(usize, cells, first.data.len));
     if (cells > 0) @memcpy(data[0..first.data.len], first.data);
     for (1..@max(1, cells)) |i| {
-        const result = try indexinCell(a, .{ .data = haystack.data[i * size ..][0..size], .shape = cell_shape }, needle);
+        const result = try searchCell(a, .{ .data = haystack.data[i * size ..][0..size], .shape = cell_shape }, needle, member);
         defer a.free(result.data);
         defer a.free(result.shape);
         @memcpy(data[i * first.data.len ..][0..first.data.len], result.data);
@@ -385,9 +399,22 @@ pub fn indexinComponents(a: std.mem.Allocator, haystack: Value, needle: Value, d
     return .{ .data = data, .shape = shape };
 }
 
-fn indexinCell(a: std.mem.Allocator, haystack: Value, needle: Value) !Value {
+fn searchCell(a: std.mem.Allocator, haystack: Value, needle: Value, member: bool) !Value {
     const rank = haystack.shape.len;
-    if (rank <= 1) return indexinRows(a, haystack, needle);
+    if (rank <= 1) return indexinRows(a, haystack, needle, member);
+    if (member) {
+        const data = try a.alloc(f64, needle.data.len);
+        for (needle.data, data) |wanted, *result| {
+            result.* = 0;
+            for (haystack.data) |candidate| {
+                if (candidate == wanted or (std.math.isNan(candidate) and std.math.isNan(wanted))) {
+                    result.* = 1;
+                    break;
+                }
+            }
+        }
+        return .{ .data = data, .shape = try a.dupe(usize, needle.shape) };
+    }
     const shape = try std.mem.concat(a, usize, &.{ needle.shape, &.{rank} });
     const data = try a.alloc(f64, try std.math.mul(usize, needle.data.len, rank));
     for (needle.data, 0..) |wanted, i| {
@@ -416,7 +443,8 @@ fn indexinCell(a: std.mem.Allocator, haystack: Value, needle: Value) !Value {
 
 /// Uiua indexin: find each needle row in the haystack (the first argument).
 /// Missing rows return the haystack's row count; duplicate rows use the first index.
-fn indexinRows(a: std.mem.Allocator, haystack: Value, needle: Value) !Value {
+/// With member set, found rows return 1 and missing rows 0, as Uiua memberof.
+fn indexinRows(a: std.mem.Allocator, haystack: Value, needle: Value, member: bool) !Value {
     if (haystack.tuple != null or needle.tuple != null) return error.InvalidInput;
     const hay_rows = if (haystack.shape.len == 0) 1 else haystack.shape[0];
     const needle_rows = if (needle.shape.len == 0) 1 else needle.shape[0];
@@ -427,7 +455,7 @@ fn indexinRows(a: std.mem.Allocator, haystack: Value, needle: Value) !Value {
         const hay_width = rowWidth(haystack);
         const needle_width = if (same_rank) rowWidth(needle) else needle.data.len;
         for (data, 0..) |*result, i| {
-            result.* = @floatFromInt(hay_rows);
+            result.* = if (member) 0 else @floatFromInt(hay_rows);
             if (!same_rank and !std.mem.endsWith(usize, haystack.shape, needle.shape)) continue;
             const wanted = needle.data[i * needle_width ..][0..needle_width];
             for (0..hay_rows) |j| {
@@ -436,7 +464,7 @@ fn indexinRows(a: std.mem.Allocator, haystack: Value, needle: Value) !Value {
                 for (candidate, wanted) |x, y| {
                     if (x != y and !(std.math.isNan(x) and std.math.isNan(y))) break;
                 } else {
-                    result.* = @floatFromInt(j);
+                    result.* = if (member) 1 else @floatFromInt(j);
                     break;
                 }
             }
@@ -450,7 +478,7 @@ fn indexinRows(a: std.mem.Allocator, haystack: Value, needle: Value) !Value {
         var item_count: usize = 1;
         for (shape) |dim| item_count = try std.math.mul(usize, item_count, dim);
         const data = try a.alloc(f64, item_count);
-        @memset(data, @as(f64, @floatFromInt(hay_rows)));
+        @memset(data, if (member) 0 else @as(f64, @floatFromInt(hay_rows)));
         return .{ .data = data, .shape = try a.dupe(usize, shape) };
     }
     const source = if (recurse_needle) needle else haystack;
@@ -461,7 +489,7 @@ fn indexinRows(a: std.mem.Allocator, haystack: Value, needle: Value) !Value {
     var shape: []const usize = &.{0};
     for (0..rows) |i| {
         const row: Value = .{ .data = source.data[i * width ..][0..width], .shape = source.shape[1..] };
-        const result = if (recurse_needle) try indexinRows(a, haystack, row) else try indexinRows(a, row, needle);
+        const result = if (recurse_needle) try indexinRows(a, haystack, row, member) else try indexinRows(a, row, needle, member);
         defer a.free(result.data);
         defer a.free(result.shape);
         if (i == 0) {

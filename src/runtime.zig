@@ -669,6 +669,9 @@ fn componentOperation(memory: *ReservedBumpAllocator, c: @FieldType(@import("par
     if ((c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "indexin")) or
         (c.function.* == .partial and std.mem.eql(u8, c.function.partial.name, "indexin")))
         return @import("builtins/axis_polymorphic.zig").indexinComponents(memory.allocator(), x, if (c.function.* == .partial) c.function.partial.argument else y, selected_dimensions orelse x.shape.len);
+    if ((c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "memberof")) or
+        (c.function.* == .partial and std.mem.eql(u8, c.function.partial.name, "memberof")))
+        return @import("builtins/axis_polymorphic.zig").memberofComponents(memory.allocator(), x, if (c.function.* == .partial) c.function.partial.argument else y, selected_dimensions orelse x.shape.len);
     if (dimensions >= x.shape.len) return error.InvalidAxis;
     if ((c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "keep")) or
         (c.function.* == .partial and std.mem.eql(u8, c.function.partial.name, "keep")))
