@@ -271,13 +271,6 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             retain_x = false;
             continue;
         }
-        if (instruction == .cases) {
-            const temporary = try cases(memory.allocator(), first_argument, instruction.cases);
-            result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
-            first_function = false;
-            retain_x = false;
-            continue;
-        }
         if (instruction == .unc or instruction == .uny) {
             const function = if (instruction == .uny) instruction.uny else instruction.unc;
             const temporary = try uncOperation(memory, function, first_argument, 0, instruction == .uny);
@@ -503,7 +496,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .component => |c| functionArity(c.function.*),
         .primitive => |name| @import("primitives.zig").arity(name),
         .pad, .each_fill => 2,
-        .partial, .applied, .dynamic_applied, .cases => 1,
+        .partial, .applied, .dynamic_applied => 1,
         .log, .logshape => |f| functionArity(f.*),
         .under => |u| functionArity(u.function.*),
         .tuples => 2,
@@ -516,23 +509,6 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .superposition => |p| if (p.branches[0].len == 1) functionArity(p.branches[0][0]) else null,
         else => null,
     };
-}
-
-fn cases(a: std.mem.Allocator, input: Value, table: Value) !Value {
-    if (input.tuple != null) return error.ExpectedArray;
-    const data = try a.alloc(f64, input.data.len);
-    for (input.data, data) |key, *output| {
-        for (0..table.shape[0]) |row| {
-            if (table.data[row * 2] == key) {
-                output.* = table.data[row * 2 + 1];
-                break;
-            }
-        } else {
-            std.debug.print("TableMiss: no match for {d}\n", .{key});
-            return error.TableMiss;
-        }
-    }
-    return .{ .data = data, .shape = try a.dupe(usize, input.shape) };
 }
 
 pub fn writeValue(w: *std.Io.Writer, value: Value) (std.mem.Allocator.Error || std.Io.Writer.Error)!void {

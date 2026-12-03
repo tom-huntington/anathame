@@ -3,6 +3,37 @@
 const std = @import("std");
 const Value = @import("../runtime.zig").Value;
 
+/// Map each element through a two-column key/value table; a key missing from the table is an error.
+pub fn case(a: std.mem.Allocator, x: Value, table: Value) !Value {
+    return lookupTable(a, x, table, false);
+}
+
+/// Like case, but an element missing from the table is returned unchanged.
+pub fn replace(a: std.mem.Allocator, x: Value, table: Value) !Value {
+    return lookupTable(a, x, table, true);
+}
+
+fn lookupTable(a: std.mem.Allocator, x: Value, table: Value, identity: bool) !Value {
+    if (x.tuple != null or table.tuple != null) return error.ExpectedArray;
+    if (table.shape.len != 2 or table.shape[1] != 2) return @import("../runtime.zig").shapeMismatch("table must have two columns", &.{table});
+    const data = try a.alloc(f64, x.data.len);
+    for (x.data, data) |key, *output| {
+        for (0..table.shape[0]) |row| {
+            if (table.data[row * 2] == key) {
+                output.* = table.data[row * 2 + 1];
+                break;
+            }
+        } else {
+            if (!identity) {
+                std.debug.print("TableMiss: no match for {d}\n", .{key});
+                return error.TableMiss;
+            }
+            output.* = key;
+        }
+    }
+    return .{ .data = data, .shape = try a.dupe(usize, x.shape) };
+}
+
 /// Negate all but the first element of each trailing-axis vector.
 pub fn conjugate(a: std.mem.Allocator, x: Value, _: Value) !Value {
     if (x.tuple != null) return error.ExpectedArray;

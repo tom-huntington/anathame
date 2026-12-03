@@ -198,8 +198,8 @@ test "builtins" {
 }
 
 test "Keywords" {
-    // cases binds to 2D array literal on right
-    try expect_output("Cases [1_11 2_22 3_33]", .{"[1 2 3]"}, .{"[11 22 33]"});
+    // case takes the table as a partially applied second argument
+    try expect_output("case,[1_11 2_22 3_33]", .{"[1 2 3]"}, .{"[11 22 33]"});
 }
 
 test "Literal alternatives macro" {
