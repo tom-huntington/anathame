@@ -267,7 +267,10 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             continue;
         }
         if (instruction == .component) {
-            const temporary = try componentOperation(memory, instruction.component, first_argument, second_argument);
+            const temporary = componentOperation(memory, instruction.component, first_argument, second_argument) catch |err| {
+                if (err == error.InvalidAxis) reportInvalidAxis(instruction.component, first_argument, second_argument);
+                return err;
+            };
             result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
             first_function = false;
             retain_x = false;
@@ -650,6 +653,32 @@ fn uncOperation(memory: *ReservedBumpAllocator, function: *const @import("parser
         break :blk [2]Value{ parts.tuple.?[0], parts.tuple.?[1] };
     };
     return evaluateScope(memory, &.{function.*}, pair[0], pair[1]);
+}
+
+/// Explain an axis selection the argument's rank cannot satisfy.
+fn reportInvalidAxis(c: @FieldType(@import("parser.zig").Instruction, "component"), x: Value, y: Value) void {
+    const name = switch (c.function.*) {
+        .primitive => |primitive| primitive,
+        .partial => |partial| partial.name,
+        else => @tagName(c.function.*),
+    };
+    const suffix: []const u8 = if (c.dimensions) |rank| switch (rank) {
+        0 => "",
+        1 => ".vec",
+        2 => ".mat",
+        else => "",
+    } else if (c.leading_axes == 1) ".blocks" else ".cells";
+    std.debug.print("InvalidAxis in {s}{s}\n", .{ name, suffix });
+    if (x.tuple != null) std.debug.print("  x: tuple\n", .{}) else std.debug.print("  x: shape {any}\n", .{x.shape});
+    if (functionArity(c.function.*) == 2) {
+        if (y.tuple != null) std.debug.print("  y: tuple\n", .{}) else std.debug.print("  y: shape {any}\n", .{y.shape});
+    }
+    if (c.dimensions) |rank| {
+        if (x.tuple == null and x.shape.len <= rank)
+            std.debug.print("  {s}{s} works on an axis of rank-{d} components, so x needs rank {d} or more, but x has rank {d}.\n", .{ name, suffix, rank, rank + 1, x.shape.len });
+    } else if (x.tuple == null) {
+        std.debug.print("  {s}{s} needs x to have rank {d} or more, but x has rank {d}.\n", .{ name, suffix, c.leading_axes + c.type_shape.len, x.shape.len });
+    }
 }
 
 /// Component dimensions are trailing storage dimensions, after the operated axis.
