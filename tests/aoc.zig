@@ -188,7 +188,7 @@ test "day 9" {
         \\ proj =\ area negate
         \\ normalize =\ ApplyUnder sort transpose
         \\ optimize =\ Sort.by proj
-        \\ part2 =\ ints2d \ first.vec |sig join \ Pairwise couple optimize normalize |phi (combinations.vec optimize normalize) \\ green ->\ Find.mat ([[p q] [r s]] -> green |> MapFold.mat and (([[x y] [u v]] -> p<u && q<v && r>x && s>y ) not)  ) area
+        \\ part2 =\ ints2d \ first.vec |sig join \ Pairwise couple optimize normalize |phi (combinations.vec optimize normalize) \\ green -> Find.mat ([[p q] [r s]] -> green |> MapFold.mat and (([[x y] [u v]] -> p<u && q<v && r>x && s>y ) not)  ) area
         \\ \ part1 ** part2
     , "[50 24]", @src());
 }
@@ -209,12 +209,12 @@ test "day 10" {
     //const input = @embedFile("d10input.txt");
     try expected_result(input, //example,
         \\ p1 =\ eq,@# drop,1 drop,-1
-        \\ compute =\ split,@ Unc \p1`diagram -> \ drop,-1 Each.fill,0 (ints unwhere) \ incidences -> [0 1] length(incidences) |> cartesian_pow Sort.by sum \ Find.vec (mul.mat,incidences mod,2 eq,diagram all) sum
+        \\ compute =\ split,@ Unc \\p1`diagram -> drop,-1 Each.fill,0 (ints unwhere) \ incidences -> [0 1] length(incidences) |> cartesian_pow Sort.by sum \ Find.vec (mul.mat,incidences mod,2 eq,diagram all) sum
         \\ part1 = \ split,@\n Each compute sum
         \\ p2 =\ ints
         \\ patterns = \\ b, A_ -> [0 1] length(A_) |> cartesian_pow Filter.vec (mul.mat,A_ \ {less_eq},b all |phi (sub,b mod,2 eq,0 all) and )
         \\ candidates = \\ state, matrix -> state |> patterns,matrix mul.mat,matrix sub^state div,2
-        \\ compute2 =\ split,@ drop,1 Uny Flip \p2`joltages -> \ Each.fill,0 (ints unwhere) \ A -> joltages |> Recurse (eq,0 all index,[null 0]) (candidates,A) { (patterns,A Rows sum) |d2 mul,2 add Reduce min }
+        \\ compute2 =\ split,@ drop,1 Uny Flip \\p2`joltages -> Each.fill,0 (ints unwhere) \ A -> joltages |> Recurse (eq,0 all index,[null 0]) (candidates,A) { (patterns,A Rows sum) |d2 mul,2 add Reduce min }
         \\ part2 =\ split,@\n Each compute2 sum
         \\ \ part1 ** part2
     , "[7 33]", @src());

@@ -385,17 +385,28 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             const body_token = (try body_lookahead.next()) orelse return error.InvalidSyntax;
             const explicit_body = std.mem.eql(u8, body_token, "(") or std.mem.eql(u8, body_token, "{") or
                 std.mem.eql(u8, body_token, "\\") or std.mem.eql(u8, body_token, "\\\\");
+            // A dyadic scope with one parameter is curried: its body is a monadic function
+            // applied to the second argument, so `\\ a -> f g` needs no `\` after `->`.
+            const curried = !placeholder_lambda and dyadic and parameters.len == 1;
             var body = try sequence(a, lexer, end, is_implicit, false, &local_names);
             if (body.len == 0) return error.InvalidSyntax;
+            if (curried) {
+                for (body) |instruction| if (instruction == .literal) return error.ExpectedFunction;
+                try validateCombinatorArity(body, 1);
+                body = try a.dupe(Instruction, &.{.{ .scope = .{ .arity = 1, .instructions = body } }});
+            }
             // A monadic combinator wraps the whole scope (below), so its scope may take parameters.
             const monadic_combinator = prefix_combinator != null and isMonadicCombinator(prefix_combinator.?);
             if (prefix_combinator) |kind| if (!monadic_combinator) {
                 if (parameters.len != 0) return error.InvalidSyntax;
                 body = try insertPrefixCombinator(a, body, kind);
             };
-            // Parameterized bodies are value expressions unless they declare a function scope.
-            if (parameters.len != 0 and !explicit_body) {
-                for (body) |instruction| if (!isValue(instruction)) return error.ExpectedLiteral;
+            // Other parameterized bodies are value expressions; a placeholder lambda may instead declare a function scope.
+            if (parameters.len != 0 and !curried and !(placeholder_lambda and explicit_body)) {
+                for (body) |instruction| if (!isValue(instruction)) {
+                    std.debug.print("The body of a lambda taking all its arguments as parameters is a value expression; a dyadic scope with one parameter, `\\\\ a -> ...`, has a function body.\n", .{});
+                    return error.ExpectedLiteral;
+                };
             }
             if (parameters.len == 0) {
                 for (body) |instruction| if (instruction == .literal) return error.ExpectedFunction;
@@ -414,8 +425,8 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             var arity: usize = if (monadic or (placeholder_lambda and !uses_y)) 1 else 2;
             // A lambda returning a unary function consumes its remaining argument.
             // Keep the nested scope so its parameters and outer captures stay intact.
-            const returns_function = parameters.len == 1 and body.len == 1 and
-                !isValue(body[0]) and @import("runtime.zig").functionArity(body[0]) == 1;
+            const returns_function = curried or (placeholder_lambda and body.len == 1 and
+                !isValue(body[0]) and @import("runtime.zig").functionArity(body[0]) == 1);
             if (returns_function) arity = 2;
             if (parameters.len != 0 and parameters.len != arity and !returns_function) {
                 std.debug.print("Wrong number of arguments in function '{s}': expected {d}, actual {d}.\nArguments (parameter patterns): {s}\nFunction: {s}\n", .{
