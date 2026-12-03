@@ -24,42 +24,16 @@ pub const lambda_names = [_]struct { ascii: []const u8, unicode: []const u8 }{
     .{ .ascii = "_c", .unicode = "𝕔" },
 };
 
-const Alias = struct { name: []const u8, body: []const u8 };
-
-/// Built-in definitions, written with the same syntax as user definitions and
-/// parsed once into the names table, in order (`total` uses `sum`). A `.comp`
-/// in the body takes the suffix of the call (`combinations.vec`), or none.
-pub const defined_aliases = [_]Alias{
-    .{ .name = "Filter", .body = "Lambda\\ _f |sig keep.comp" },
-    .{ .name = "Pairwise", .body = "Lambda\\ Stencil,2 _f" },
-    .{ .name = "Sort.by", .body = "Lambda\\ _f rise |sig select" },
-    .{ .name = "combinations", .body = "Tuples.comp,2 less" },
-    .{ .name = "all", .body = "Fold,1 and" },
-    .{ .name = "any", .body = "Fold,0 or" },
-    .{ .name = "sum", .body = "Fold,0 add" },
-    .{ .name = "total", .body = "\\ flatten sum" },
-    .{ .name = "product", .body = "Reduce mul" },
-    .{ .name = "lines", .body = "split,@\\n" },
-    .{ .name = "inc", .body = "add,1" },
-    .{ .name = "dec", .body = "sub,1" },
-    .{ .name = "differences", .body = "Stencil,2 Flip sub" },
-    .{ .name = "counts", .body = "\\ sort unkeep" },
-    .{ .name = "rsub", .body = "Flip sub" },
-    .{ .name = "dot_product", .body = "InnerProduct add mul" },
-};
-
+const parser = @import("parser.zig");
 const aliases_header = "# Aliases used\n";
 
 /// Returns the `name = body` line for the alias `token` refers to, if any.
 fn aliasLine(a: std.mem.Allocator, token: []const u8) !?[]const u8 {
     // A dotted call like `combinations.vec` uses the definition before the dot.
     const dot = std.mem.indexOfScalar(u8, token, '.') orelse token.len;
-    const alias: Alias = for (defined_aliases) |alias| {
-        if (std.mem.eql(u8, token, alias.name)) break alias;
-    } else for (defined_aliases) |alias| {
-        if (std.mem.eql(u8, token[0..dot], alias.name)) break alias;
-    } else return null;
-    return try std.fmt.allocPrint(a, "{s} = {s}", .{ alias.name, try formatCode(a, alias.body) });
+    const name = if (parser.aliases.has(token)) token else token[0..dot];
+    const body = parser.aliases.get(name) orelse return null;
+    return try std.fmt.allocPrint(a, "{s} = {s}", .{ name, try formatCode(a, body) });
 }
 
 /// Returns the ASCII spelling of a lambda keyword or placeholder, or `token` unchanged.

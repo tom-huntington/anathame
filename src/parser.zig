@@ -64,13 +64,42 @@ pub const Pattern = union(enum) {
     extractor: struct { function: Instruction, pattern: *const Pattern },
 };
 
+/// Built-in definitions, written with the same syntax as user definitions and
+/// parsed once into the names table; one used by another (`total` uses `sum`)
+/// is defined first. A `.comp` in the body takes the suffix of the call
+/// (`combinations.vec`), or none. fmt lists the ones a file uses.
+pub const aliases = std.StaticStringMap([]const u8).initComptime(.{
+    .{ "Filter", "Lambda\\ _f |sig keep.comp" },
+    .{ "Pairwise", "Lambda\\ Stencil,2 _f" },
+    .{ "Sort.by", "Lambda\\ _f rise |sig select" },
+    .{ "combinations", "Tuples.comp,2 less" },
+    .{ "all", "Fold,1 and" },
+    .{ "any", "Fold,0 or" },
+    .{ "sum", "Fold,0 add" },
+    .{ "total", "\\ flatten sum" },
+    .{ "product", "Reduce mul" },
+    .{ "lines", "split,@\\n" },
+    .{ "inc", "add,1" },
+    .{ "dec", "sub,1" },
+    .{ "differences", "Stencil,2 Flip sub" },
+    .{ "counts", "\\ sort unkeep" },
+    .{ "rsub", "Flip sub" },
+    .{ "dot_product", "InnerProduct add mul" },
+});
+
+fn defineAlias(a: std.mem.Allocator, name: []const u8, names: *std.StringHashMapUnmanaged(Instruction)) !void {
+    if (names.contains(name)) return;
+    const body = aliases.get(name).?;
+    var lexer: Lexer = .{ .source = body };
+    while (try lexer.next()) |token| if (aliases.has(token)) try defineAlias(a, token, names);
+    try define(a, name, body, names);
+}
+
 pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
     var lexer: Lexer = .{ .source = source };
     var names: std.StringHashMapUnmanaged(Instruction) = .empty;
     defer names.deinit(a);
-    for (fmt.defined_aliases) |alias| {
-        try define(a, alias.name, alias.body, &names);
-    }
+    for (aliases.keys()) |name| try defineAlias(a, name, &names);
     while (true) {
         const start = lexer.offset;
         const name = (try lexer.next()) orelse break;
@@ -80,8 +109,7 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
             break;
         }
         if (!validDefinitionName(name) or @import("primitives.zig").known(name) or
-            std.mem.eql(u8, name, "rsub") or std.mem.eql(u8, name, "sum") or std.mem.eql(u8, name, "all") or std.mem.eql(u8, name, "any") or std.mem.eql(u8, name, "total") or std.mem.eql(u8, name, "counts") or std.mem.eql(u8, name, "product") or std.mem.eql(u8, name, "lines") or std.mem.eql(u8, name, "inc") or std.mem.eql(u8, name, "dec") or std.mem.eql(u8, name, "differences") or std.mem.eql(u8, name, "split") or std.mem.eql(u8, name, "Pairwise") or
-            std.mem.eql(u8, name, "combinations") or std.mem.eql(u8, name, "tup")) return error.InvalidFunctionName;
+            std.mem.eql(u8, name, "tup")) return error.InvalidFunctionName;
         if (names.contains(name)) return error.DuplicateFunctionName;
         const body_start = lexer.offset;
         var depth: usize = 0;
@@ -1406,9 +1434,7 @@ fn patternAtom(a: std.mem.Allocator, lexer: *Lexer, names: *std.StringHashMapUnm
     }
     if (!validName(token)) return error.InvalidFunctionName;
     if (names.contains(token) or @import("primitives.zig").known(token) or
-        std.mem.eql(u8, token, "rsub") or std.mem.eql(u8, token, "sum") or std.mem.eql(u8, token, "all") or std.mem.eql(u8, token, "any") or std.mem.eql(u8, token, "total") or std.mem.eql(u8, token, "counts") or std.mem.eql(u8, token, "product") or std.mem.eql(u8, token, "lines") or std.mem.eql(u8, token, "inc") or std.mem.eql(u8, token, "dec") or std.mem.eql(u8, token, "differences") or
-        std.mem.eql(u8, token, "split") or std.mem.eql(u8, token, "Pairwise") or
-        std.mem.eql(u8, token, "combinations") or std.mem.eql(u8, token, "tup")) return shadowed();
+        std.mem.eql(u8, token, "tup")) return shadowed();
     try names.put(a, token, .{ .variable = token });
     return if (rest) .{ .rest = token } else .{ .name = token };
 }
