@@ -1,6 +1,6 @@
 part1 =\ prepend,0 differences ApplyUnder mod,6 dec sum
-# 4HbQ
-part2 =\ Reduce min |φ (length mul,6) add sub,5
+# Andreas
+part2 =\ replace,[0_6] sort reverse part1
 \ indexin^"roygbv" part1∗part2
 
 # Aliases used
