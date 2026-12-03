@@ -258,11 +258,42 @@ fn integerRange(a: std.mem.Allocator, start: Value, sentinel: Value, inclusive: 
     return .{ .data = data, .shape = try a.dupe(usize, &.{size}) };
 }
 
-/// Zero-based integer indices below a nonnegative scalar count.
+/// Uiua range: a scalar n gives 0..n (negative n gives -1, -2, ..., n);
+/// a shape vector gives every coordinate of that shape, with a trailing axis
+/// of length rank. Negative dimensions count down from -1 along that axis.
 pub fn iota(a: std.mem.Allocator, x: Value, _: Value) !Value {
-    if (x.tuple != null or x.shape.len != 0 or x.data.len != 1 or x.data[0] < 0)
-        return error.InvalidInput;
-    return range(a, .{ .data = &.{0} }, x);
+    if (x.tuple != null or x.shape.len > 1 or (x.shape.len == 0 and x.data.len != 1) or
+        x.data.len >= 100) return error.InvalidInput;
+    const dims = try a.alloc(usize, x.data.len);
+    defer a.free(dims);
+    for (x.data, dims) |n, *dim| {
+        if (!std.math.isFinite(n) or @trunc(n) != n or
+            @abs(n) >= @as(f64, @floatFromInt(std.math.maxInt(usize)))) return error.InvalidInput;
+        dim.* = @intFromFloat(@abs(n));
+    }
+    const scalar = x.shape.len == 0;
+    const rank = dims.len;
+    const shape = try a.alloc(usize, if (scalar) 1 else rank + 1);
+    errdefer a.free(shape);
+    var count: usize = 1;
+    for (dims) |dim| count = try std.math.mul(usize, count, dim);
+    if (scalar) shape[0] = dims[0] else {
+        @memcpy(shape[0..rank], dims);
+        shape[rank] = rank;
+    }
+    const width = if (scalar) 1 else rank;
+    const data = try a.alloc(f64, try std.math.mul(usize, count, width));
+    for (0..count) |cell| {
+        var remaining = cell;
+        var axis = rank;
+        while (axis > 0) {
+            axis -= 1;
+            const index: f64 = @floatFromInt(remaining % dims[axis]);
+            remaining /= dims[axis];
+            data[cell * width + axis] = if (x.data[axis] < 0) -1 - index else index;
+        }
+    }
+    return .{ .data = data, .shape = shape };
 }
 
 /// Extract integer-bearing lines as equally sized rows of a matrix.
