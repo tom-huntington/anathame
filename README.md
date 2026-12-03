@@ -45,16 +45,17 @@ Higher order functions have Haskell's call syntax.
 Monadic high order functions are capitialized and consume one argument to right: `Reduce add`.
 Dyadic high order functions are title case and consume two arguments to right `InnerProduct mul add`.
 
-User defined HOFs start with `Lambda` (formatted `Λ`) followed by a scope; `_f` (`𝕗`) is the first
-function argument and `_g` (`𝕘`) the second. Their names are title case: one word when monadic,
-two words when dyadic. `_c` (`𝕔`) is a constant the HOF must be given with `,`.
+User defined HOFs start with `Lambda` (formatted `Λ`); `_f` (`𝕗`) is the first
+function argument and `_g` (`𝕘`) the second. As with other definitions, a body that is a single
+function needs no scope, and one combining functions does: `Lambda\ ...`. Their names are title case:
+one word when monadic, two words when dyadic. `_c` (`𝕔`) is a constant the HOF must be given with `,`.
 ```
 Twice =Lambda\ _f _f
 BothThen =Lambda\ _f |phi _g couple
-Window =Lambda\ Stencil,_c _f
+Window = Lambda Stencil,_c _f
 \ Twice add,1 Window,2 add
 ```
-The HOF aliases `Filter` (`Lambda\ _f |sig keep.comp`), `Pairwise` (`Lambda\ Stencil,2 _f`)
+The HOF aliases `Filter` (`Lambda\ _f |sig keep.comp`), `Pairwise` (`Lambda Stencil,2 _f`)
 and `Sort.by` (`Lambda\ _f rise |sig select`) are defined the same way.
 
 No raw loops. `Reduce` is Haskell's foldl1, `Partials` is scanl1.

@@ -70,7 +70,7 @@ pub const Pattern = union(enum) {
 /// (`combinations.vec`), or none. fmt lists the ones a file uses.
 pub const aliases = std.StaticStringMap([]const u8).initComptime(.{
     .{ "Filter", "Lambda\\ _f |sig keep.comp" },
-    .{ "Pairwise", "Lambda\\ Stencil,2 _f" },
+    .{ "Pairwise", "Lambda Stencil,2 _f" },
     .{ "Sort.by", "Lambda\\ _f rise |sig select" },
     .{ "combinations", "Tuples.comp,2 less" },
     .{ "all", "Fold,1 and" },
@@ -166,13 +166,11 @@ fn define(a: std.mem.Allocator, name: []const u8, source_body: []const u8, names
     var words: usize = 0;
     for (name) |c| words += @intFromBool(std.ascii.isUpper(c));
     if (is_hof != is_lambda or is_lambda != has_f or (has_g and !has_f) or (has_c and !has_f) or (is_hof and words != @as(usize, if (has_g) 2 else 1))) {
-        std.debug.print("Invalid definition of '{s}': a higher order function is written `Name =Lambda\\ ... _f` (monadic, one title case word)\nor `TwoWords =Lambda\\ ... _f ... _g` (dyadic); `_c` is the constant bound by `Name,3 f`; other names are lowercase and use no placeholders.\n", .{name});
+        std.debug.print("Invalid definition of '{s}': a higher order function is written `Name = Lambda ... _f` (monadic, one title case word)\nor `TwoWords = Lambda ... _f ... _g` (dyadic), with a scope after `Lambda` when the body combines functions: `Lambda\\ ...`; `_c` is the constant bound by `Name,3 f`; other names are lowercase and use no placeholders.\n", .{name});
         return error.InvalidFunctionName;
     }
     if (is_hof or has_comp) {
-        var declaration_lexer: Lexer = .{ .source = macro_source };
-        const declaration = (try declaration_lexer.next()) orelse return error.InvalidSyntax;
-        if (is_hof and !isScopeOpener(&declaration_lexer, declaration, names)) return error.InvalidSyntax;
+        if (std.mem.trim(u8, macro_source, " \t\r\n").len == 0) return error.InvalidSyntax;
         const macro = try a.create(Macro);
         macro.* = .{ .name = name, .source = macro_source, .names = try names.clone(a), .operands = if (has_g) 2 else if (has_f) 1 else 0, .constant = has_c };
         try names.put(a, name, .{ .scope = .{ .arity = 0, .instructions = &.{}, .macro_definition = macro } });
@@ -864,8 +862,8 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
             }
             var body_lexer: Lexer = .{ .source = macro.source, .function_name = macro.name };
             const body = try sequence(a, &body_lexer, null, false, true, &local_names);
-            if (body.len != 1 or body[0] != .scope or body[0].scope.macro_definition != null) return error.InvalidSyntax;
-            instruction = body[0];
+            // `Pairwise = Lambda Stencil,2 _f` is a single function; a combination needs a scope: `Lambda\ ...`.
+            instruction = if (body.len == 1 and body[0] == .scope and body[0].scope.macro_definition == null) body[0] else (try singleFunction(a, body)) orelse return error.InvalidSyntax;
         }
         var component = if (instruction == .component) instruction.component else null;
         if (component) |c| instruction = c.function.*;
