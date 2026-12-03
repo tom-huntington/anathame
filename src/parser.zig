@@ -1346,6 +1346,7 @@ fn namedLiteral(a: std.mem.Allocator, token: []const u8, names: *const std.Strin
 
 fn literal(a: std.mem.Allocator, token: []const u8) !?Value {
     if (std.mem.eql(u8, token, "null")) return .{ .data = try a.dupe(f64, &.{std.math.nan(f64)}) };
+    if (std.mem.eql(u8, token, "i")) return .{ .data = try a.dupe(f64, &.{ 0, 1 }), .shape = try a.dupe(usize, &.{2}) };
     if (std.mem.eql(u8, token, ":")) return .{ .data = try a.dupe(f64, &.{@import("runtime.zig").slice}) };
     if (std.mem.eql(u8, token, "inf") or std.mem.eql(u8, token, "-inf"))
         return .{ .data = try a.dupe(f64, &.{if (token[0] == '-') -std.math.inf(f64) else std.math.inf(f64)}), .shape = &.{} };
