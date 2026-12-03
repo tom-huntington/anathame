@@ -293,12 +293,22 @@ fn validDefinitionName(name: []const u8) bool {
 }
 
 const fmt = @import("fmt.zig");
-const Combinator = enum { n, nu, s, sig, b, phi, psi, d, delta, d2, phi1, x, chi };
+const Combinator = enum { n, nu, s, sig, b, phi, psi, d, delta, d2, phi1, x, chi, w, c };
+
+// The monadic combinators take one dyadic function and are only written prefix:
+// w{f} = x -> f(x, x), c{f} = x y -> f(y, x).
+fn isMonadicCombinator(kind: Combinator) bool {
+    return kind == .w or kind == .c;
+}
 
 // comb( or comb{ directly after a combinator name starts a prefix-combinator scope.
+// The monadic combinators take a dyadic scope: w{ or w\.
 fn isPrefixCombinator(lexer: *const Lexer, token: []const u8, names: *const std.StringHashMapUnmanaged(Instruction)) bool {
-    if (lexer.offset >= lexer.source.len or (lexer.source[lexer.offset] != '(' and lexer.source[lexer.offset] != '{')) return false;
-    return !names.contains(token) and std.meta.stringToEnum(Combinator, fmt.asciiName(token)) != null;
+    if (names.contains(token)) return false;
+    const kind = std.meta.stringToEnum(Combinator, fmt.asciiName(token)) orelse return false;
+    const rest = lexer.source[lexer.offset..];
+    if (isMonadicCombinator(kind)) return std.mem.startsWith(u8, rest, "{") or std.mem.startsWith(u8, rest, "\\\\");
+    return std.mem.startsWith(u8, rest, "(") or std.mem.startsWith(u8, rest, "{");
 }
 
 fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: bool, root: bool, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror![]const Instruction {
@@ -314,6 +324,10 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         const yeild = std.mem.eql(u8, token, "~>");
         const combinator_token = if (yeild) (try lexer.next()) orelse return error.ExpectedFunction else token;
         if (combinator_token[0] == '|') if (std.meta.stringToEnum(Combinator, fmt.asciiName(combinator_token[1..]))) |kind| {
+            if (isMonadicCombinator(kind)) {
+                std.debug.print("The combinator {s} takes one dyadic function and is written prefix: `{s}\\\\ ...` or `{s}{{...}}`.\n", .{ @tagName(kind), @tagName(kind), @tagName(kind) });
+                return error.InvalidSyntax;
+            }
             if (result.items.len == 0 or result.items[result.items.len - 1] == .combinator) return error.ExpectedFunction;
             try result.append(a, .{ .combinator = .{ .kind = kind, .yeild = yeild } });
             continue;
@@ -377,6 +391,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 if (parameters.len != 0) return error.InvalidSyntax;
                 body = try insertPrefixCombinator(a, body, kind);
             }
+            const monadic_combinator = prefix_combinator != null and isMonadicCombinator(prefix_combinator.?);
             // Parameterized bodies are value expressions unless they declare a function scope.
             if (parameters.len != 0 and !explicit_body) {
                 for (body) |instruction| if (!isValue(instruction)) return error.ExpectedLiteral;
@@ -396,6 +411,8 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 } }});
             }
             var arity: usize = if (monadic or (placeholder_lambda and !uses_y)) 1 else 2;
+            // `w\ f` is monadic: its scope declares the arity of f.
+            if (monadic_combinator and prefix_combinator.? == .w) arity = 1;
             // A lambda returning a unary function consumes its remaining argument.
             // Keep the nested scope so its parameters and outer captures stay intact.
             const returns_function = parameters.len == 1 and body.len == 1 and
@@ -631,6 +648,13 @@ fn insertPrefixCombinator(a: std.mem.Allocator, body: []const Instruction, kind:
         superposition.superposition.branches = branches;
         return a.dupe(Instruction, &.{superposition});
     }
+    // A monadic combinator applies to the whole dyadic body, so it goes first.
+    if (isMonadicCombinator(kind)) {
+        const result = try a.alloc(Instruction, body.len + 1);
+        result[0] = .{ .combinator = .{ .kind = kind } };
+        @memcpy(result[1..], body);
+        return result;
+    }
     if (body.len < 2) return error.ExpectedFunction;
     const result = try a.alloc(Instruction, body.len + 1);
     result[0] = body[0];
@@ -659,6 +683,16 @@ fn printArityInstruction(instruction: Instruction) void {
 
 // Composition preserves the input arity; the other combinators declare it.
 fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
+    // A leading monadic combinator makes a function of the dyadic body after it.
+    if (body.len > 0 and body[0] == .combinator and isMonadicCombinator(body[0].combinator.kind)) {
+        const kind = body[0].combinator.kind;
+        const arity: usize = if (kind == .w) 1 else 2;
+        if (arity != declared) {
+            std.debug.print("WrongNumberOfArguments: combinator {s} makes a function of {d} argument(s), but its scope declares {d}.\n", .{ @tagName(kind), arity, declared });
+            return error.WrongNumberOfArguments;
+        }
+        return validateCombinatorArity(body[1..], 2);
+    }
     // Ordinary composition passes one result onward (B/B1). Only an
     // explicit combinator may supply two arguments to a later function.
     var available = declared;
@@ -752,6 +786,7 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
                 combinator_name = @tagName(instruction.combinator.kind);
             },
             .b => {},
+            .w, .c => return error.InvalidSyntax,
         }
     }
     if (result_arity) |arity| if (arity != declared) {

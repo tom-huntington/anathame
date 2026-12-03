@@ -133,6 +133,12 @@ pub fn evaluateScope(memory: *ReservedBumpAllocator, instructions: []const @impo
 }
 
 fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @import("parser.zig").Instruction, x: Value, y: Value, capture_yeilds: bool) anyerror!Value {
+    // The monadic combinators lead their dyadic body: w(f) = x -> f(x, x), c(f) = x y -> f(y, x).
+    if (instructions.len > 0 and instructions[0] == .combinator) switch (instructions[0].combinator.kind) {
+        .w => return evaluateScopeImpl(memory, instructions[1..], x, x, capture_yeilds),
+        .c => return evaluateScopeImpl(memory, instructions[1..], y, x, capture_yeilds),
+        else => {},
+    };
     var result = y;
     const scope_checkpoint = memory.checkpoint();
     var checkpoint = scope_checkpoint;

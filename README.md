@@ -29,6 +29,12 @@ The 3-function combinators check the first function's arity: `|d2`/`|x` take a m
 | 122.2 | x | x(f,g,h) = x y -> h(f(x),g(x,y))  | 
 | 212.2 | chi, χ | χ(f,g,h) = x y -> h(f(x,y),g(y)) |
 | 222.2 | phi1, φ₁ |  φ₁(f,g,h) = x y -> h(f(x,y),g(x,y)) |
+| 2.1 | w | w(f) = x -> f(x, x) |
+| 2.2 | c | c(f) = x y -> f(y, x) |
+
+Combinators can also be written prefix: `comb(a b c)` is `(a |comb b c)` and `comb{a b c}` is `{a |comb b c}`.
+The monadic combinators `w` and `c` take one dyadic function and are only written prefix,
+before a dyadic scope: `w\\ ...` or `w{...}`, `c\\ ...` or `c{...}`.
 
 
 `\` is an opening bracket with implicit closing bracket at current scope end.
