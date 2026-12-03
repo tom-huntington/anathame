@@ -387,11 +387,12 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 std.mem.eql(u8, body_token, "\\") or std.mem.eql(u8, body_token, "\\\\");
             var body = try sequence(a, lexer, end, is_implicit, false, &local_names);
             if (body.len == 0) return error.InvalidSyntax;
-            if (prefix_combinator) |kind| {
+            // A monadic combinator wraps the whole scope (below), so its scope may take parameters.
+            const monadic_combinator = prefix_combinator != null and isMonadicCombinator(prefix_combinator.?);
+            if (prefix_combinator) |kind| if (!monadic_combinator) {
                 if (parameters.len != 0) return error.InvalidSyntax;
                 body = try insertPrefixCombinator(a, body, kind);
-            }
-            const monadic_combinator = prefix_combinator != null and isMonadicCombinator(prefix_combinator.?);
+            };
             // Parameterized bodies are value expressions unless they declare a function scope.
             if (parameters.len != 0 and !explicit_body) {
                 for (body) |instruction| if (!isValue(instruction)) return error.ExpectedLiteral;
@@ -411,8 +412,6 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 } }});
             }
             var arity: usize = if (monadic or (placeholder_lambda and !uses_y)) 1 else 2;
-            // `w\ f` is monadic: its scope declares the arity of f.
-            if (monadic_combinator and prefix_combinator.? == .w) arity = 1;
             // A lambda returning a unary function consumes its remaining argument.
             // Keep the nested scope so its parameters and outer captures stay intact.
             const returns_function = parameters.len == 1 and body.len == 1 and
@@ -429,7 +428,18 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 return error.WrongNumberOfArguments;
             }
             try validateCombinatorArity(body, if (returns_function) 1 else arity);
-            try result.append(a, .{ .scope = .{ .parameters = parameters, .arity = arity, .instructions = body } });
+            const scope: Instruction = .{ .scope = .{ .parameters = parameters, .arity = arity, .instructions = body } };
+            if (monadic_combinator) {
+                // `w\ f` is monadic: its scope declares the arity of f.
+                const kind = prefix_combinator.?;
+                if (arity != 2) return error.WrongNumberOfArguments;
+                try result.append(a, .{ .scope = .{
+                    .arity = if (kind == .w) 1 else 2,
+                    .instructions = try a.dupe(Instruction, &.{ .{ .combinator = .{ .kind = kind } }, scope }),
+                } });
+                continue;
+            }
+            try result.append(a, scope);
             continue;
         }
         if (std.mem.eql(u8, token, "^")) {
@@ -647,13 +657,6 @@ fn insertPrefixCombinator(a: std.mem.Allocator, body: []const Instruction, kind:
         for (branches, superposition.superposition.branches) |*branch, original| branch.* = try insertPrefixCombinator(a, original, kind);
         superposition.superposition.branches = branches;
         return a.dupe(Instruction, &.{superposition});
-    }
-    // A monadic combinator applies to the whole dyadic body, so it goes first.
-    if (isMonadicCombinator(kind)) {
-        const result = try a.alloc(Instruction, body.len + 1);
-        result[0] = .{ .combinator = .{ .kind = kind } };
-        @memcpy(result[1..], body);
-        return result;
     }
     if (body.len < 2) return error.ExpectedFunction;
     const result = try a.alloc(Instruction, body.len + 1);
