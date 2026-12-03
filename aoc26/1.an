@@ -1,2 +1,6 @@
 # janMakoso, Andreas
-\ ints counts Unc d{fall select} {take∗drop},3 product
+\ ints counts Unc d{fall select} take,3⋆-3 product
+
+# Aliases used
+# counts = \ sort unkeep
+# product = Reduce mul
