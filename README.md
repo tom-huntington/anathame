@@ -73,7 +73,7 @@ or a tacit function expression (curried into a dyadic function).
 `_x` (`𝕩`) is its first argument. A value body is monadic, or dyadic when it uses `_y` (`𝕪`):
 `lambda _x _y |> couple`. A function body is curried into a dyadic function, applied to the second
 argument, which the body may also name `_y`: `lambda \ add,_x mul,_y`. Placeholder lambdas do not nest.
-In ASCII a `_` after a name or number is a strand separator, so strand placeholders as `𝕩_𝕪`.
+A `_` after a name or number is a strand separator, so strand placeholders as `_x__y` (formatted `𝕩_𝕪`).
 `arg1 arg2 |> ...`  is call syntax for tacit expressions.
 `:>` provides default arguments to tacit main function `arg1 arg2 :> ...`
 

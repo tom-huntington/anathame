@@ -129,9 +129,9 @@ pub const Lexer = struct {
 };
 
 /// `_x`, `_y`, `_f`, `_g` and `_c` are placeholders unless the `_` separates strand
-/// items, as in `2_x` or `𝕩_y`. Strand placeholders as `𝕩_𝕪`.
+/// items, as in `2_x` or `𝕩_y`. Strand placeholders as `_x__y` or `𝕩_𝕪`.
 fn placeholderAt(source: []const u8, i: usize) bool {
     if (i + 1 >= source.len or std.mem.indexOfScalar(u8, "xyfgc", source[i + 1]) == null) return false;
     if (i + 2 < source.len and (std.ascii.isAlphanumeric(source[i + 2]) or source[i + 2] >= 0x80)) return false;
-    return i == 0 or !(std.ascii.isAlphanumeric(source[i - 1]) or source[i - 1] >= 0x80 or source[i - 1] == '_');
+    return i == 0 or !(std.ascii.isAlphanumeric(source[i - 1]) or source[i - 1] >= 0x80);
 }
