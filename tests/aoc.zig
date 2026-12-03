@@ -164,7 +164,7 @@ test "day 8" {
     // if (true) return error.SkipZigTest;
     try expected_result(input_env.@"0",
         \\ all_edges =\ length iota combinations
-        \\ num_closest = "num_closest" |> env
+        \\ num_closest env=
         \\ part1 =\ ints2d \ all_edges |sig select Reduce.r3 distance rise take,num_closest |phi all_edges Flip select adjacency_matrix \ transpose |s or \ shape eye |s or \ Fix mul.mat.or.and deduplicate.vec sum sort take,-3 Reduce mul
         \\ part2 =\ ints2d \ Join Table quadrance (Fix mul.mat.min.max flatten Reduce max |sig indexin.mat) |sig select first Unc mul
         \\ \ part1 ** part2

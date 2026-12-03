@@ -102,7 +102,10 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
     while (true) {
         const start = lexer.offset;
         const name = (try lexer.next()) orelse break;
-        const equals = try lexer.next();
+        var equals = try lexer.next();
+        // `name env=` defines a constant from the environment variable called `name`.
+        const from_env = equals != null and std.mem.eql(u8, equals.?, "env");
+        if (from_env) equals = try lexer.next();
         if (equals == null or !std.mem.eql(u8, equals.?, "=")) {
             lexer.offset = start;
             break;
@@ -110,6 +113,10 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
         if (!validDefinitionName(name) or @import("primitives.zig").known(name) or
             std.mem.eql(u8, name, "tup")) return error.InvalidFunctionName;
         if (names.contains(name)) return error.DuplicateFunctionName;
+        if (from_env) {
+            try names.put(a, name, .{ .literal = try environmentLiteral(a, name) });
+            continue;
+        }
         const body_start = lexer.offset;
         var depth: usize = 0;
         while (true) {
@@ -130,6 +137,14 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
     return sequence(a, &lexer, null, false, true, &names);
 }
 
+/// Parse the value of the environment variable `name` as one literal.
+fn environmentLiteral(a: std.mem.Allocator, name: []const u8) anyerror!Value {
+    const text = try @import("environment.zig").get(a, name);
+    defer a.free(text);
+    const instructions = try parse(a, text);
+    if (instructions.len != 1 or instructions[0] != .literal) return error.ExpectedLiteral;
+    return instructions[0].literal;
+}
 
 fn isKeyword(token: []const u8, keyword: []const u8) bool {
     return std.mem.eql(u8, fmt.lambdaName(token), keyword);

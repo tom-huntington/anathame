@@ -145,28 +145,6 @@ fn selectionIndex(index: f64, size: usize) !usize {
     return if (index < 0) size - magnitude else magnitude;
 }
 
-/// Look up a process environment variable and parse its value as one literal.
-pub fn env(a: std.mem.Allocator, x: Value, _: Value) !Value {
-    if (x.tuple != null or x.shape.len != 1) return error.ExpectedString;
-    var name: std.ArrayList(u8) = .empty;
-    defer name.deinit(a);
-    for (x.data) |number| {
-        if (!std.math.isFinite(number) or number < 0 or number > 0x10ffff or @trunc(number) != number)
-            return error.InvalidCharacter;
-        var encoded: [4]u8 = undefined;
-        const length = try std.unicode.utf8Encode(@intFromFloat(number), &encoded);
-        try name.appendSlice(a, encoded[0..length]);
-    }
-    const text = try @import("../environment.zig").get(a, name.items);
-    defer a.free(text);
-    const instructions = try @import("../parser.zig").parse(a, text);
-    if (instructions.len != 1) return error.ExpectedLiteral;
-    return switch (instructions[0]) {
-        .literal => |value| value,
-        else => error.ExpectedLiteral,
-    };
-}
-
 /// Uiua deshape: collect all elements into a single vector in storage order.
 pub fn flatten(a: std.mem.Allocator, x: Value, _: Value) !Value {
     if (x.tuple != null) return error.ExpectedArray;

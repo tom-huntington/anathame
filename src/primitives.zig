@@ -19,7 +19,6 @@ pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "Each.fill")) return 2;
     if (std.mem.eql(u8, name, "literal_eval")) return 1;
     if (std.mem.eql(u8, name, "literal_eval.pad")) return 2;
-    if (std.mem.eql(u8, name, "env")) return 1;
     if (std.mem.eql(u8, name, "deduplicate") or std.mem.eql(u8, name, "unkeep")) return 1;
     if (std.mem.eql(u8, name, "eye")) return 1;
     if (std.mem.eql(u8, name, "shape")) return 1;
