@@ -70,15 +70,6 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
     defer names.deinit(a);
     for (fmt.defined_aliases) |alias| {
         try define(a, alias.name, alias.body, &names);
-        // `dec = \ sub,1` is the `sub,1` node itself, so ApplyUnder and `,` see through it.
-        const definition = names.getPtr(alias.name).?;
-        if (definition.* == .scope) {
-            const scope = definition.scope;
-            if (scope.macro_definition == null and scope.parameters.len == 0 and scope.default_arguments == null and
-                scope.instructions.len == 1 and (scope.instructions[0] == .primitive or scope.instructions[0] == .partial) and
-                @import("runtime.zig").functionArity(scope.instructions[0]) == scope.arity)
-                definition.* = scope.instructions[0];
-        }
     }
     while (true) {
         const start = lexer.offset;
@@ -153,7 +144,7 @@ fn define(a: std.mem.Allocator, name: []const u8, source_body: []const u8, names
     if (is_hof or has_comp) {
         var declaration_lexer: Lexer = .{ .source = macro_source };
         const declaration = (try declaration_lexer.next()) orelse return error.InvalidSyntax;
-        if (!isScopeOpener(&declaration_lexer, declaration, names)) return error.InvalidSyntax;
+        if (is_hof and !isScopeOpener(&declaration_lexer, declaration, names)) return error.InvalidSyntax;
         const macro = try a.create(Macro);
         macro.* = .{ .name = name, .source = macro_source, .names = try names.clone(a), .operands = if (has_g) 2 else if (has_f) 1 else 0, .constant = has_c };
         try names.put(a, name, .{ .scope = .{ .arity = 0, .instructions = &.{}, .macro_definition = macro } });
@@ -162,21 +153,28 @@ fn define(a: std.mem.Allocator, name: []const u8, source_body: []const u8, names
     var body_lexer: Lexer = .{ .source = source_body, .function_name = name };
     const declaration = (try body_lexer.next()) orelse return error.InvalidSyntax;
     const is_function = isScopeOpener(&body_lexer, declaration, names);
-    if (!is_function and (try strand(a, &body_lexer, declaration, names)) == null) {
-        std.debug.print("Invalid declaration for '{s}': expected a constant or a function with an explicit arity.\nTo declare a unary function, write: {s} =\\ {s} ...\n", .{ name, name, declaration });
-        return error.InvalidSyntax;
-    }
     body_lexer.offset = 0;
     const body = try sequence(a, &body_lexer, null, false, true, names);
-    if (body.len != 1) return error.InvalidSyntax;
+    // A single function of known arity, such as `sub,1` or `Stencil,2 Flip sub`, needs no scope;
+    // a combination of functions does: `name =\ ...`.
     const definition: Instruction = if (is_function) blk: {
-        if (body[0] != .scope) return error.InvalidSyntax;
+        if (body.len != 1 or body[0] != .scope) return error.InvalidSyntax;
         break :blk body[0];
-    } else if (body[0] == .literal) body[0] else blk: {
-        if (body[0] != .scope or body[0].scope.default_arguments == null) return error.InvalidSyntax;
-        break :blk body[0];
+    } else if (body.len == 1 and (body[0] == .literal or (body[0] == .scope and body[0].scope.default_arguments != null))) body[0] else (try singleFunction(a, body)) orelse {
+        std.debug.print("Invalid declaration for '{s}': expected a constant, a single function, or a combination of functions with an explicit arity.\nTo declare a unary function, write: {s} =\\ {s} ...\n", .{ name, name, declaration });
+        return error.InvalidSyntax;
     };
     try names.put(a, name, definition);
+}
+
+/// The definition a single function body stands for, or null if `body` is not one.
+/// A primitive or partial is kept as itself, so ApplyUnder sees through `dec`; a HOF
+/// result is stored as a scope, so the name binds `,` and HOF operands like one.
+fn singleFunction(a: std.mem.Allocator, body: []const Instruction) !?Instruction {
+    if (body.len != 1 or body[0] == .scope) return null;
+    if (body[0] == .primitive or body[0] == .partial) return body[0];
+    const arity = @import("runtime.zig").functionArity(body[0]) orelse return null;
+    return .{ .scope = .{ .arity = arity, .instructions = try a.dupe(Instruction, body) } };
 }
 
 pub fn parseProgram(a: std.mem.Allocator, source: []const u8) !Instruction {
@@ -503,7 +501,8 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 specialized.source = try substituteComponent(a, original.source, if (definition_dot) |dot| token[dot..] else "");
                 if (specialized.operands == 0) {
                     var body_lexer: Lexer = .{ .source = specialized.source, .function_name = specialized.name };
-                    try result.appendSlice(a, try sequence(a, &body_lexer, null, false, true, &specialized.names));
+                    const body = try sequence(a, &body_lexer, null, false, true, &specialized.names);
+                    if (try singleFunction(a, body)) |definition| try result.append(a, definition) else try result.appendSlice(a, body);
                 } else {
                     var selected = function;
                     selected.scope.macro_definition = specialized;

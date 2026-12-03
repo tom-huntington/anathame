@@ -76,7 +76,6 @@ test "invalid syntax" {
     try invalid_syntax("f =\\\\ Unc mul\n\\ Sort.by f");
     try invalid_syntax("\\\\ mul |s mul"); // the scope is declared dyadic by s produces a monad
     try invalid_syntax("mul |n couple"); // scope arity must be declared
-    try invalid_syntax("f = sq\n\\ f"); // named function arity must be declared
 }
 
 test "character" {
