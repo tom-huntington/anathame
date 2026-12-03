@@ -85,6 +85,7 @@ pub const aliases = std.StaticStringMap([]const u8).initComptime(.{
     .{ "counts", "\\ sort unkeep" },
     .{ "rsub", "Flip sub" },
     .{ "dot_product", "InnerProduct add mul" },
+    .{ "half", "div,2" },
 });
 
 fn defineAlias(a: std.mem.Allocator, name: []const u8, names: *std.StringHashMapUnmanaged(Instruction)) !void {
