@@ -264,8 +264,8 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             retain_x = false;
             continue;
         }
-        if (instruction == .product) {
-            const temporary = try hofs.product(memory, instruction.product, first_argument, second_argument);
+        if (instruction == .superposition) {
+            const temporary = try hofs.superposition(memory, instruction.superposition, first_argument, second_argument);
             result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
             first_function = false;
             retain_x = false;
@@ -513,7 +513,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .recurse, .find, .map_fold, .map_scan, .partials, .reduce, .unc, .uny, .join, .sort_with, .each => 1,
         .rows => |function| functionArity(function.*),
         .stencil => 2,
-        .product => |p| if (p.branches[0].len == 1) functionArity(p.branches[0][0]) else null,
+        .superposition => |p| if (p.branches[0].len == 1) functionArity(p.branches[0][0]) else null,
         else => null,
     };
 }

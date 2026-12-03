@@ -43,7 +43,7 @@ pub const Instruction = union(enum) {
     choices: []const Instruction,
     function_choices: []const Instruction,
     alternative,
-    product: struct { branches: []const []const Instruction, shape: []const usize, function_alternatives: bool = false },
+    superposition: struct { branches: []const []const Instruction, shape: []const usize, function_alternatives: bool = false },
     combinator: struct { kind: Combinator, yeild: bool = false },
     scope: struct { macro_definition: ?*const Macro = null, parameters: []const Pattern = &.{}, arity: usize, instructions: []const Instruction, default_arguments: ?[]const Value = null },
 };
@@ -622,12 +622,12 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
 }
 // Place a prefix combinator after the first bound function of each branch.
 fn insertPrefixCombinator(a: std.mem.Allocator, body: []const Instruction, kind: Combinator) anyerror![]const Instruction {
-    if (body.len == 1 and body[0] == .product) {
-        var product = body[0];
-        const branches = try a.alloc([]const Instruction, product.product.branches.len);
-        for (branches, product.product.branches) |*branch, original| branch.* = try insertPrefixCombinator(a, original, kind);
-        product.product.branches = branches;
-        return a.dupe(Instruction, &.{product});
+    if (body.len == 1 and body[0] == .superposition) {
+        var superposition = body[0];
+        const branches = try a.alloc([]const Instruction, superposition.superposition.branches.len);
+        for (branches, superposition.superposition.branches) |*branch, original| branch.* = try insertPrefixCombinator(a, original, kind);
+        superposition.superposition.branches = branches;
+        return a.dupe(Instruction, &.{superposition});
     }
     if (body.len < 2) return error.ExpectedFunction;
     const result = try a.alloc(Instruction, body.len + 1);
@@ -736,8 +736,8 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
     var result_arity: ?usize = null;
     var combinator_name: []const u8 = "";
     for (body) |instruction| {
-        if (instruction == .product) {
-            for (instruction.product.branches) |branch| try validateCombinatorArity(branch, declared);
+        if (instruction == .superposition) {
+            for (instruction.superposition.branches) |branch| try validateCombinatorArity(branch, declared);
         }
         if (instruction != .combinator) continue;
         switch (instruction.combinator.kind) {
@@ -767,9 +767,9 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
         var instruction = original;
         if (lift_scopes and instruction == .scope) {
             const body = instruction.scope.instructions;
-            if (body.len == 1 and body[0] == .product and body[0].product.function_alternatives) {
-                const alternatives = try a.alloc(Instruction, body[0].product.branches.len);
-                for (alternatives, body[0].product.branches) |*choice, branch| {
+            if (body.len == 1 and body[0] == .superposition and body[0].superposition.function_alternatives) {
+                const alternatives = try a.alloc(Instruction, body[0].superposition.branches.len);
+                for (alternatives, body[0].superposition.branches) |*choice, branch| {
                     choice.* = instruction;
                     choice.scope.instructions = branch;
                 }
@@ -835,7 +835,7 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
             branch.* = try bindFunctions(a, selected, false);
         }
         if (!function_alternatives) std.mem.reverse(usize, dimensions.items);
-        return a.dupe(Instruction, &.{.{ .product = .{ .branches = branches, .shape = try dimensions.toOwnedSlice(a), .function_alternatives = function_alternatives } }});
+        return a.dupe(Instruction, &.{.{ .superposition = .{ .branches = branches, .shape = try dimensions.toOwnedSlice(a), .function_alternatives = function_alternatives } }});
     }
     var result: std.ArrayList(Instruction) = .empty;
     var i = instructions.len;

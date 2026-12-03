@@ -11,7 +11,7 @@ const shapeMismatch = runtime.shapeMismatch;
 const firstResult = runtime.firstResult;
 
 /// Each branch receives the same inputs; choice axes precede the result axes.
-pub fn product(memory: *ReservedBumpAllocator, p: @FieldType(@import("../parser.zig").Instruction, "product"), x: Value, y: Value) anyerror!Value {
+pub fn superposition(memory: *ReservedBumpAllocator, p: @FieldType(@import("../parser.zig").Instruction, "superposition"), x: Value, y: Value) anyerror!Value {
     const a = memory.allocator();
     var data: std.ArrayList(f64) = .empty;
     var result_shape: ?[]const usize = null;
