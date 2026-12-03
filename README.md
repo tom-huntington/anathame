@@ -10,7 +10,7 @@ a |comb1 b c |comb2 d = comb2(comb1(a b c) d)
 ```
 
 The diagrams at https://www.uiua.org/docs/combinators are most helpful. `|b` and `|b₁` are implicit. Combinators are written with ASCII names, e.g. `|sig`, `|phi1`, `|chi`, or their Unicode spellings `|σ`, `|φ₁`, `|χ`.
-`anathame fmt <file>...` rewrites ASCII names to Unicode; `watch` does this automatically on each change.
+`anathame fmt <file>...` rewrites ASCII names to Unicode (also `lambda` `Lambda` `_x` `_y` `_f` `_g` `_c` to `λ` `Λ` `𝕩` `𝕪` `𝕗` `𝕘` `𝕔`); `watch` does this automatically on each change.
 The 3-function combinators check the first function's arity: `|d2`/`|x` take a monadic one, `|chi`/`|phi1` a dyadic one.
 
 | Arity pattern | Combinator  | Definition |
@@ -43,6 +43,18 @@ Higher order functions have Haskell's call syntax.
 Monadic high order functions are capitialized and consume one argument to right: `Reduce add`.
 Dyadic high order functions are title case and consume two arguments to right `InnerProduct mul add`.
 
+User defined HOFs start with `Lambda` (formatted `Λ`) followed by a scope; `_f` (`𝕗`) is the first
+function argument and `_g` (`𝕘`) the second. Their names are title case: one word when monadic,
+two words when dyadic. `_c` (`𝕔`) is a constant the HOF must be given with `,`.
+```
+Twice =Lambda\ _f _f
+BothThen =Lambda\ _f |phi _g couple
+Window =Lambda\ Stencil,_c _f
+\ Twice add,1 Window,2 add
+```
+The HOF aliases `Filter` (`Lambda\ _f |sig keep.comp`), `Pairwise` (`Lambda\ Stencil,2 _f`)
+and `Sort.by` (`Lambda\ _f rise |sig select`) are defined the same way.
+
 No raw loops. `Reduce` is Haskell's foldl1, `Partials` is scanl1.
 Empty arrays for Monoids are supported. The binary monoids `and` `or` short circuit. 
 `Scan` and `Fold` return a binary function that takes a seed.
@@ -56,6 +68,12 @@ Caret `sub^1` binds to the leading parameters: `\ sub^1` on `3` returns `-2`.
 
 `->` is a lambda. The body can be a value expression (c sytnax is supported)
 or a tacit function expression (curried into a dyadic function).
+
+`lambda` (formatted `λ`) starts a placeholder lambda that runs to the end of the current scope, like `\`.
+`_x` (`𝕩`) is its first argument. A value body is monadic, or dyadic when it uses `_y` (`𝕪`):
+`lambda _x _y |> couple`. A function body is curried into a dyadic function, applied to the second
+argument, which the body may also name `_y`: `lambda \ add,_x mul,_y`. Placeholder lambdas do not nest.
+In ASCII a `_` after a name or number is a strand separator, so strand placeholders as `𝕩_𝕪`.
 `arg1 arg2 |> ...`  is call syntax for tacit expressions.
 `:>` provides default arguments to tacit main function `arg1 arg2 :> ...`
 

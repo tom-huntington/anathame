@@ -105,6 +105,10 @@ pub const Lexer = struct {
             return self.source[start..self.offset];
         }
         if (c == '+' or c == '/' or (c == '-' and (self.offset == self.source.len or (!std.ascii.isDigit(self.source[self.offset]) and self.source[self.offset] != '.' and !std.mem.startsWith(u8, self.source[self.offset..], "inf"))))) return self.source[start..self.offset];
+        if (c == '_' and placeholderAt(self.source, start)) {
+            self.offset = start + 2;
+            return self.source[start..self.offset];
+        }
         if (std.mem.indexOfScalar(u8, "[],(){}_*=^", c) != null) return self.source[start..self.offset];
         while (self.offset < self.source.len) : (self.offset += 1) {
             const b = self.source[self.offset];
@@ -123,3 +127,11 @@ pub const Lexer = struct {
         return self.source[start..self.offset];
     }
 };
+
+/// `_x`, `_y`, `_f`, `_g` and `_c` are placeholders unless the `_` separates strand
+/// items, as in `2_x` or `𝕩_y`. Strand placeholders as `𝕩_𝕪`.
+fn placeholderAt(source: []const u8, i: usize) bool {
+    if (i + 1 >= source.len or std.mem.indexOfScalar(u8, "xyfgc", source[i + 1]) == null) return false;
+    if (i + 2 < source.len and (std.ascii.isAlphanumeric(source[i + 2]) or source[i + 2] >= 0x80)) return false;
+    return i == 0 or !(std.ascii.isAlphanumeric(source[i - 1]) or source[i - 1] >= 0x80 or source[i - 1] == '_');
+}

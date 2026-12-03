@@ -123,7 +123,7 @@ test "day 7" {
         \\$ .^.^.^.^.^...^.
         \\$ ...............
     ,
-        \\ Step =\\ mul convolve.same,[1 0 1] |phi1 { not |d mul } F
+        \\ Step =Lambda\\ mul convolve.same,[1 0 1] |phi1 { not |d mul } _f
         \\ part1 =\\ Scan.exclusive.vec Step or |n mul
         \\ part2 =\\ Fold.vec Step add
         \\ \ split,@\n stride.vec,2 not_eq,@. \ uncons.vec Unc Flip \\ part1 ** part2 total

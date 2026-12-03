@@ -53,6 +53,9 @@ const Macro = struct {
     source: []const u8,
     names: std.StringHashMapUnmanaged(Instruction),
     operands: usize,
+    // HOFs using `_c` take a constant with `,`: `Hof,3 f`.
+    constant: bool = false,
+    bound: ?Instruction = null,
 };
 pub const Pattern = union(enum) {
     name: []const u8,
@@ -65,6 +68,7 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
     var lexer: Lexer = .{ .source = source };
     var names: std.StringHashMapUnmanaged(Instruction) = .empty;
     defer names.deinit(a);
+    for (hof_aliases) |alias| try define(a, alias.name, alias.body, &names);
     while (true) {
         const start = lexer.offset;
         const name = (try lexer.next()) orelse break;
@@ -92,51 +96,82 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
                 depth -= 1;
             }
         }
-        const source_body = source[body_start..lexer.offset];
-        var placeholders: Lexer = .{ .source = source_body };
-        var has_f = false;
-        var has_g = false;
-        var has_comp = false;
-        while (try placeholders.next()) |token| {
-            has_f = has_f or std.mem.eql(u8, token, "F");
-            has_g = has_g or std.mem.eql(u8, token, "G");
-            has_comp = has_comp or hasComponentPlaceholder(token);
-        }
-        const is_hof = std.ascii.isUpper(name[0]);
-        if (is_hof != has_f or (has_g and !has_f)) return error.InvalidFunctionName;
-        if (is_hof or has_comp) {
-            var declaration_lexer: Lexer = .{ .source = source_body };
-            const declaration = (try declaration_lexer.next()) orelse return error.InvalidSyntax;
-            if (!std.mem.eql(u8, declaration, "(") and !std.mem.eql(u8, declaration, "{") and
-                !std.mem.eql(u8, declaration, "\\") and !std.mem.eql(u8, declaration, "\\\\") and
-                !isPrefixCombinator(&declaration_lexer, declaration, &names)) return error.InvalidSyntax;
-            const macro = try a.create(Macro);
-            macro.* = .{ .name = name, .source = source_body, .names = try names.clone(a), .operands = if (has_g) 2 else if (has_f) 1 else 0 };
-            try names.put(a, name, .{ .scope = .{ .arity = 0, .instructions = &.{}, .macro_definition = macro } });
-            continue;
-        }
-        var body_lexer: Lexer = .{ .source = source[body_start..lexer.offset], .function_name = name };
-        const declaration = (try body_lexer.next()) orelse return error.InvalidSyntax;
-        const is_function = std.mem.eql(u8, declaration, "(") or std.mem.eql(u8, declaration, "{") or
-            std.mem.eql(u8, declaration, "\\") or std.mem.eql(u8, declaration, "\\\\") or
-            isPrefixCombinator(&body_lexer, declaration, &names);
-        if (!is_function and (try strand(a, &body_lexer, declaration, &names)) == null) {
-            std.debug.print("Invalid declaration for '{s}': expected a constant or a function with an explicit arity.\nTo declare a unary function, write: {s} =\\ {s} ...\n", .{ name, name, declaration });
-            return error.InvalidSyntax;
-        }
-        body_lexer.offset = 0;
-        const body = try sequence(a, &body_lexer, null, false, true, &names);
-        if (body.len != 1) return error.InvalidSyntax;
-        const definition: Instruction = if (is_function) blk: {
-            if (body[0] != .scope) return error.InvalidSyntax;
-            break :blk body[0];
-        } else if (body[0] == .literal) body[0] else blk: {
-            if (body[0] != .scope or body[0].scope.default_arguments == null) return error.InvalidSyntax;
-            break :blk body[0];
-        };
-        try names.put(a, name, definition);
+        try define(a, name, source[body_start..lexer.offset], &names);
     }
     return sequence(a, &lexer, null, false, true, &names);
+}
+
+// Built-in HOF aliases, written with the same syntax as user-defined HOFs.
+const hof_aliases = [_]struct { name: []const u8, body: []const u8 }{
+    .{ .name = "Filter", .body = "Lambda\\ _f |sig keep.comp" },
+    .{ .name = "Pairwise", .body = "Lambda\\ Stencil,2 _f" },
+    .{ .name = "Sort.by", .body = "Lambda\\ _f rise |sig select" },
+};
+
+fn isKeyword(token: []const u8, keyword: []const u8) bool {
+    return std.mem.eql(u8, fmt.lambdaName(token), keyword);
+}
+
+fn isScopeOpener(lexer: *const Lexer, token: []const u8, names: *const std.StringHashMapUnmanaged(Instruction)) bool {
+    return std.mem.eql(u8, token, "(") or std.mem.eql(u8, token, "{") or
+        std.mem.eql(u8, token, "\\") or std.mem.eql(u8, token, "\\\\") or
+        isKeyword(token, "lambda") or isPrefixCombinator(lexer, token, names);
+}
+
+// HOFs are `Name =Lambda <scope>` using `_f` (and `_g` for dyadic HOFs). Their
+// title case names have one word when monadic, two when dyadic. A HOF using `_c`
+// takes a constant bound with `,`.
+fn define(a: std.mem.Allocator, name: []const u8, source_body: []const u8, names: *std.StringHashMapUnmanaged(Instruction)) !void {
+    var head: Lexer = .{ .source = source_body };
+    const first = try head.next();
+    const is_lambda = first != null and isKeyword(first.?, "Lambda");
+    const macro_source = if (is_lambda) source_body[head.offset..] else source_body;
+    var placeholders: Lexer = .{ .source = macro_source };
+    var has_f = false;
+    var has_g = false;
+    var has_c = false;
+    var has_comp = false;
+    while (try placeholders.next()) |token| {
+        if (isKeyword(token, "Lambda")) return error.InvalidSyntax;
+        has_f = has_f or isKeyword(token, "_f");
+        has_g = has_g or isKeyword(token, "_g");
+        has_c = has_c or isKeyword(token, "_c");
+        has_comp = has_comp or hasComponentPlaceholder(token);
+    }
+    const is_hof = std.ascii.isUpper(name[0]);
+    var words: usize = 0;
+    for (name) |c| words += @intFromBool(std.ascii.isUpper(c));
+    if (is_hof != is_lambda or is_lambda != has_f or (has_g and !has_f) or (has_c and !has_f) or (is_hof and words != @as(usize, if (has_g) 2 else 1))) {
+        std.debug.print("Invalid definition of '{s}': a higher order function is written `Name =Lambda\\ ... _f` (monadic, one title case word)\nor `TwoWords =Lambda\\ ... _f ... _g` (dyadic); `_c` is the constant bound by `Name,3 f`; other names are lowercase and use no placeholders.\n", .{name});
+        return error.InvalidFunctionName;
+    }
+    if (is_hof or has_comp) {
+        var declaration_lexer: Lexer = .{ .source = macro_source };
+        const declaration = (try declaration_lexer.next()) orelse return error.InvalidSyntax;
+        if (!isScopeOpener(&declaration_lexer, declaration, names)) return error.InvalidSyntax;
+        const macro = try a.create(Macro);
+        macro.* = .{ .name = name, .source = macro_source, .names = try names.clone(a), .operands = if (has_g) 2 else if (has_f) 1 else 0, .constant = has_c };
+        try names.put(a, name, .{ .scope = .{ .arity = 0, .instructions = &.{}, .macro_definition = macro } });
+        return;
+    }
+    var body_lexer: Lexer = .{ .source = source_body, .function_name = name };
+    const declaration = (try body_lexer.next()) orelse return error.InvalidSyntax;
+    const is_function = isScopeOpener(&body_lexer, declaration, names);
+    if (!is_function and (try strand(a, &body_lexer, declaration, names)) == null) {
+        std.debug.print("Invalid declaration for '{s}': expected a constant or a function with an explicit arity.\nTo declare a unary function, write: {s} =\\ {s} ...\n", .{ name, name, declaration });
+        return error.InvalidSyntax;
+    }
+    body_lexer.offset = 0;
+    const body = try sequence(a, &body_lexer, null, false, true, names);
+    if (body.len != 1) return error.InvalidSyntax;
+    const definition: Instruction = if (is_function) blk: {
+        if (body[0] != .scope) return error.InvalidSyntax;
+        break :blk body[0];
+    } else if (body[0] == .literal) body[0] else blk: {
+        if (body[0] != .scope or body[0].scope.default_arguments == null) return error.InvalidSyntax;
+        break :blk body[0];
+    };
+    try names.put(a, name, definition);
 }
 
 pub fn parseProgram(a: std.mem.Allocator, source: []const u8) !Instruction {
@@ -199,7 +234,7 @@ fn validName(name: []const u8) bool {
 }
 
 fn validDefinitionName(name: []const u8) bool {
-    if (!validName(name) or std.mem.eql(u8, name, "F") or std.mem.eql(u8, name, "G")) return false;
+    if (!validName(name)) return false;
     if (std.ascii.isUpper(name[0])) {
         // TitleCase: capitalized words, without underscores or acronyms.
         for (name, 0..) |c, i| {
@@ -251,7 +286,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 var look = lexer.*;
                 const opener = (try look.next()) orelse return error.ExpectedFunction;
                 if (!std.mem.eql(u8, opener, "\\") and !std.mem.eql(u8, opener, "\\\\") and
-                    !std.mem.eql(u8, opener, "{") and !std.mem.eql(u8, opener, "(")) return error.ExpectedFunction;
+                    !std.mem.eql(u8, opener, "{") and !std.mem.eql(u8, opener, "(") and !isKeyword(opener, "lambda")) return error.ExpectedFunction;
                 const arguments = try a.alloc(Value, result.items.len);
                 for (result.items, arguments) |item, *argument| {
                     if (item != .literal) return error.ExpectedLiteral;
@@ -278,14 +313,17 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         }
         const monadic = std.mem.eql(u8, token, "(") or std.mem.eql(u8, token, "\\");
         const dyadic = std.mem.eql(u8, token, "{") or std.mem.eql(u8, token, "\\\\");
-        if (monadic or dyadic) {
+        // `lambda` is `\ _x ->`, or `\\ _x, _y ->` when the body uses `_y`.
+        const placeholder_lambda = isKeyword(token, "lambda");
+        if (monadic or dyadic or placeholder_lambda) {
             const function_start = lexer.offset - token.len;
-            const is_implicit = token[0] == '\\';
+            const is_implicit = placeholder_lambda or token[0] == '\\';
             const end = if (is_implicit) close else if (monadic) ")" else "}";
             var local_names = try names.clone(a);
             defer local_names.deinit(a);
             const parameters_start = lexer.offset;
-            const parameters = try lambdaParameters(a, lexer, &local_names);
+            const uses_y = placeholder_lambda and try placeholderLambdaUsesY(lexer.*);
+            const parameters = if (placeholder_lambda) try placeholderParameters(a, uses_y, &local_names) else try lambdaParameters(a, lexer, &local_names);
             const parameters_end = lexer.offset;
             var body_lookahead = lexer.*;
             const body_token = (try body_lookahead.next()) orelse return error.InvalidSyntax;
@@ -304,7 +342,18 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             if (parameters.len == 0) {
                 for (body) |instruction| if (instruction == .literal) return error.ExpectedFunction;
             }
-            var arity: usize = if (monadic) 1 else 2;
+            if (placeholder_lambda and explicit_body and (body.len != 1 or @import("runtime.zig").functionArity(body[0]) != 1)) {
+                std.debug.print("A lambda whose body is a function needs a monadic function body, such as `lambda \\ add,_x`.\n", .{});
+                return error.WrongNumberOfArguments;
+            }
+            // With `_y` the curried function body is applied to `_y` explicitly: `_y |> body`.
+            if (placeholder_lambda and explicit_body and uses_y) {
+                body = try a.dupe(Instruction, &.{.{ .expression = .{
+                    .arguments = try a.dupe(Instruction, &.{.{ .variable = "_y" }}),
+                    .body = body,
+                } }});
+            }
+            var arity: usize = if (monadic or (placeholder_lambda and !uses_y)) 1 else 2;
             // A lambda returning a unary function consumes its remaining argument.
             // Keep the nested scope so its parameters and outer captures stay intact.
             const returns_function = parameters.len == 1 and body.len == 1 and
@@ -343,6 +392,19 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         if (std.mem.eql(u8, token, ",")) {
             if (result.items.len == 0) return error.ExpectedFunction;
             const previous = &result.items[result.items.len - 1];
+            if (previous.* == .scope and previous.scope.macro_definition != null) {
+                const macro = previous.scope.macro_definition.?;
+                if (!macro.constant or macro.bound != null) {
+                    std.debug.print("'{s}' takes no constant: only a HOF using _c can be bound with ','.\n", .{macro.name});
+                    return error.WrongNumberOfArguments;
+                }
+                const argument = (try lexer.next()) orelse return error.ExpectedLiteral;
+                const specialized = try a.create(Macro);
+                specialized.* = macro.*;
+                specialized.bound = (try valueExpression(a, lexer, argument, names, 0)) orelse return error.ExpectedLiteral;
+                previous.scope.macro_definition = specialized;
+                continue;
+            }
             const selected_component = if (previous.* == .component) previous.component else null;
             if (selected_component) |c| previous.* = c.function.*;
             const name = if (previous.* == .primitive) previous.primitive else "";
@@ -425,7 +487,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             try result.append(a, value);
             continue;
         }
-        const definition_dot = std.mem.indexOfScalar(u8, token, '.');
+        const definition_dot = if (names.contains(token)) null else std.mem.indexOfScalar(u8, token, '.');
         const definition_name = token[0 .. definition_dot orelse token.len];
         if (names.get(definition_name)) |function| {
             if (function == .scope and function.scope.macro_definition != null) {
@@ -501,10 +563,6 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             try result.appendSlice(a, try parse(a, "{Flip sub}"));
             continue;
         }
-        if (std.mem.eql(u8, token, "Pairwise")) {
-            try result.append(a, .{ .partial = .{ .name = "Stencil", .argument = .{ .data = &.{2} } } });
-            continue;
-        }
         if (std.mem.startsWith(u8, token, "re.") and @import("primitives.zig").known(token)) {
             const pattern = (try lexer.next()) orelse return error.ExpectedLiteral;
             // Regex literals preserve backslashes for the regex parser.
@@ -516,7 +574,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         }
         if (std.mem.indexOfScalar(u8, token, '.')) |dot| {
             const name = token[0..dot];
-            if (std.mem.eql(u8, name, "Filter") or std.mem.eql(u8, name, "keep") or std.mem.eql(u8, name, "select") or std.mem.eql(u8, name, "indexin") or std.mem.eql(u8, name, "sort") or std.mem.eql(u8, name, "deduplicate") or std.mem.eql(u8, name, "unkeep") or std.mem.eql(u8, name, "uncons") or (std.mem.eql(u8, name, "Unc") or std.mem.eql(u8, name, "Uny")) or (std.mem.eql(u8, name, "Each") and !std.mem.eql(u8, token, "Each.fill")) or std.mem.eql(u8, name, "Reduce") or std.mem.eql(u8, name, "Fold") or std.mem.eql(u8, name, "Scan") or std.mem.eql(u8, name, "Partials") or std.mem.eql(u8, name, "Find") or std.mem.eql(u8, name, "MapScan") or std.mem.eql(u8, name, "MapFold") or std.mem.eql(u8, name, "Tuples") or std.mem.eql(u8, name, "TuplesWith")) {
+            if (std.mem.eql(u8, name, "keep") or std.mem.eql(u8, name, "select") or std.mem.eql(u8, name, "indexin") or std.mem.eql(u8, name, "sort") or std.mem.eql(u8, name, "deduplicate") or std.mem.eql(u8, name, "unkeep") or std.mem.eql(u8, name, "uncons") or (std.mem.eql(u8, name, "Unc") or std.mem.eql(u8, name, "Uny")) or (std.mem.eql(u8, name, "Each") and !std.mem.eql(u8, token, "Each.fill")) or std.mem.eql(u8, name, "Reduce") or std.mem.eql(u8, name, "Fold") or std.mem.eql(u8, name, "Scan") or std.mem.eql(u8, name, "Partials") or std.mem.eql(u8, name, "Find") or std.mem.eql(u8, name, "MapScan") or std.mem.eql(u8, name, "MapFold") or std.mem.eql(u8, name, "Tuples") or std.mem.eql(u8, name, "TuplesWith")) {
                 var parts = std.mem.splitScalar(u8, token[dot + 1 ..], '.');
                 var type_dimension: usize = 0;
                 var type_shape: []const usize = &.{};
@@ -803,10 +861,19 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
             const macro = instruction.scope.macro_definition.?;
             var local_names = try macro.names.clone(a);
             defer local_names.deinit(a);
-            for (([_][]const u8{ "F", "G" })[0..macro.operands]) |placeholder| {
+            if (macro.constant) {
+                const constant = macro.bound orelse {
+                    std.debug.print("'{s}' uses _c: bind its constant with ',', as in {s},3.\n", .{ macro.name, macro.name });
+                    return error.WrongNumberOfArguments;
+                };
+                try local_names.put(a, "_c", constant);
+                try local_names.put(a, "𝕔", constant);
+            }
+            for (([_][]const u8{ "_f", "_g" })[0..macro.operands]) |placeholder| {
                 const operand = result.pop() orelse return error.ExpectedFunction;
                 if (isValue(operand) or operand == .combinator or operand == .alternative) return error.ExpectedFunction;
                 try local_names.put(a, placeholder, operand);
+                try local_names.put(a, fmt.unicodeLambdaName(placeholder).?, operand);
             }
             var body_lexer: Lexer = .{ .source = macro.source, .function_name = macro.name };
             const body = try sequence(a, &body_lexer, null, false, true, &local_names);
@@ -982,36 +1049,12 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
                 .fixed = fixed,
                 .check = std.mem.endsWith(u8, name, ".check"),
             } });
-        } else if (std.mem.eql(u8, name, "Sort.by")) {
-            const operand = result.pop() orelse return error.ExpectedFunction;
-            if (@import("runtime.zig").functionArity(operand) == null) return error.ExpectedFunction;
-            try result.append(a, .{ .scope = .{ .arity = 1, .instructions = try a.dupe(Instruction, &.{
-                operand,
-                .{ .primitive = "rise" },
-                .{ .combinator = .{ .kind = .sig } },
-                .{ .primitive = "select" },
-            }) } });
         } else if (std.mem.eql(u8, name, "Sort.with")) {
             const operand = result.pop() orelse return error.ExpectedFunction;
             if (@import("runtime.zig").functionArity(operand) != 2) return error.WrongNumberOfArguments;
             const function = try a.create(Instruction);
             function.* = operand;
             try result.append(a, .{ .sort_with = function });
-        } else if (std.mem.eql(u8, name, "Filter")) {
-            const operand = result.pop() orelse return error.ExpectedFunction;
-            if (operand == .combinator or operand == .literal) return error.ExpectedFunction;
-            var keep: Instruction = .{ .primitive = "keep" };
-            if (component) |c| {
-                const function = try a.create(Instruction);
-                function.* = keep;
-                keep = .{ .component = .{ .function = function, .dimensions = c.dimensions, .leading_axes = c.leading_axes, .type_shape = c.type_shape } };
-                component = null;
-            }
-            try result.append(a, .{ .scope = .{ .arity = 1, .instructions = try a.dupe(Instruction, &.{
-                operand,
-                .{ .combinator = .{ .kind = .sig } },
-                keep,
-            }) } });
         } else if (std.mem.eql(u8, name, "Each.fill")) {
             if (instruction != .partial) return error.WrongNumberOfArguments;
             const operand = result.pop() orelse return error.ExpectedFunction;
@@ -1403,13 +1446,45 @@ fn patternAtom(a: std.mem.Allocator, lexer: *Lexer, names: *std.StringHashMapUnm
         }
         return .{ .items = try items.toOwnedSlice(a) };
     }
-    if (!validName(token) or std.mem.eql(u8, token, "F") or std.mem.eql(u8, token, "G")) return error.InvalidFunctionName;
+    if (!validName(token)) return error.InvalidFunctionName;
     if (names.contains(token) or @import("primitives.zig").known(token) or
         std.mem.eql(u8, token, "rsub") or std.mem.eql(u8, token, "sum") or std.mem.eql(u8, token, "all") or std.mem.eql(u8, token, "any") or std.mem.eql(u8, token, "total") or std.mem.eql(u8, token, "counts") or std.mem.eql(u8, token, "product") or std.mem.eql(u8, token, "lines") or std.mem.eql(u8, token, "inc") or std.mem.eql(u8, token, "dec") or std.mem.eql(u8, token, "differences") or
         std.mem.eql(u8, token, "split") or std.mem.eql(u8, token, "Pairwise") or
         std.mem.eql(u8, token, "combinations") or std.mem.eql(u8, token, "tup")) return shadowed();
     try names.put(a, token, .{ .variable = token });
     return if (rest) .{ .rest = token } else .{ .name = token };
+}
+
+// A placeholder lambda's body runs to the end of the enclosing scope.
+fn placeholderLambdaUsesY(lexer: Lexer) !bool {
+    var look = lexer;
+    var depth: usize = 0;
+    var uses_y = false;
+    while (try look.next()) |token| {
+        if (std.mem.eql(u8, token, "(") or std.mem.eql(u8, token, "{") or std.mem.eql(u8, token, "[")) depth += 1;
+        if (std.mem.eql(u8, token, ")") or std.mem.eql(u8, token, "}") or std.mem.eql(u8, token, "]")) {
+            if (depth == 0) break;
+            depth -= 1;
+        }
+        if (isKeyword(token, "lambda")) {
+            std.debug.print("Placeholder lambdas cannot be nested: use `->` for the inner lambda.\n", .{});
+            return error.NestedLambda;
+        }
+        uses_y = uses_y or isKeyword(token, "_y");
+    }
+    return uses_y;
+}
+
+// Bind `_x` (and `_y`) in both spellings to variables that users cannot name.
+fn placeholderParameters(a: std.mem.Allocator, uses_y: bool, names: *std.StringHashMapUnmanaged(Instruction)) ![]const Pattern {
+    const placeholders: []const []const u8 = if (uses_y) &.{ "_x", "_y" } else &.{"_x"};
+    const parameters = try a.alloc(Pattern, placeholders.len);
+    for (placeholders, parameters) |placeholder, *parameter| {
+        parameter.* = .{ .name = placeholder };
+        try names.put(a, placeholder, .{ .variable = placeholder });
+        try names.put(a, fmt.unicodeLambdaName(placeholder).?, .{ .variable = placeholder });
+    }
+    return parameters;
 }
 
 fn lambdaParameters(a: std.mem.Allocator, lexer: *Lexer, names: *std.StringHashMapUnmanaged(Instruction)) ![]const Pattern {
