@@ -10,7 +10,7 @@ a |comb1 b c |comb2 d = comb2(comb1(a b c) d)
 ```
 
 The diagrams at https://www.uiua.org/docs/combinators are most helpful. `|b` and `|b₁` are implicit. Combinators are written with ASCII names, e.g. `|sig`, `|phi1`, `|chi`, or their Unicode spellings `|σ`, `|φ₁`, `|χ`.
-`anathame fmt <file>...` rewrites ASCII names to Unicode (also `lambda` `Lambda` `_x` `_y` `_f` `_g` `_c` to `λ` `Λ` `𝕩` `𝕪` `𝕗` `𝕘` `𝕔`); `run` does this before running, and `watch` on each change. It also lists the built-in aliases a file uses, such as `differences = Stencil,2 Flip sub`, in an `# Aliases used` comment at the end of the file.
+`anathame fmt <file>...` rewrites ASCII names to Unicode (also `lambda` `Lambda` `_x` `_y` `_f` `_g` to `λ` `Λ` `𝕩` `𝕪` `𝕗` `𝕘`); `run` does this before running, and `watch` on each change. It also lists the built-in aliases a file uses, such as `differences = Stencil,2 Flip sub`, in an `# Aliases used` comment at the end of the file.
 The 3-function combinators check the first function's arity: `|d2`/`|x` take a monadic one, `|chi`/`|phi1` a dyadic one.
 
 | Arity pattern | Combinator  | Definition |
@@ -48,12 +48,13 @@ Dyadic high order functions are title case and consume two arguments to right `I
 User defined HOFs start with `Lambda` (formatted `Λ`); `_f` (`𝕗`) is the first
 function argument and `_g` (`𝕘`) the second. As with other definitions, a body that is a single
 function needs no scope, and one combining functions does: `Lambda\ ...`. Their names are title case:
-one word when monadic, two words when dyadic. `_c` (`𝕔`) is a constant the HOF must be given with `,`.
+one word when monadic, two words when dyadic. Like built-in HOFs, `Hof,3 f` is `{Hof f},3`: the comma
+binds the second argument of the dyadic function the HOF makes, which a placeholder lambda names `_y`.
 ```
 Twice =Lambda\ _f _f
 BothThen =Lambda\ _f |phi _g couple
-Window = Lambda Stencil,_c _f
-\ Twice add,1 Window,2 add
+Scale = Lambda lambda _x |> _f mul,_y
+\ Twice add,1 Scale,3 sq
 ```
 The HOF aliases `Filter` (`Lambda\ _f |sig keep.comp`), `Pairwise` (`Lambda Stencil,2 _f`)
 and `Sort.by` (`Lambda\ _f rise |sig select`) are defined the same way.

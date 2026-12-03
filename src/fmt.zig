@@ -21,7 +21,6 @@ pub const lambda_names = [_]struct { ascii: []const u8, unicode: []const u8 }{
     .{ .ascii = "_y", .unicode = "𝕪" },
     .{ .ascii = "_f", .unicode = "𝕗" },
     .{ .ascii = "_g", .unicode = "𝕘" },
-    .{ .ascii = "_c", .unicode = "𝕔" },
 };
 
 const parser = @import("parser.zig");
@@ -59,8 +58,8 @@ fn unicodeName(name: []const u8) ?[]const u8 {
 }
 
 /// Rewrites ASCII combinator names (`|sig`, and prefix `sig(`/`sig{`) to their
-/// Unicode spellings, `lambda`, `Lambda` and the placeholders `_x` `_y` `_f` `_g` `_c`
-/// to `λ`, `Λ`, `𝕩` `𝕪` `𝕗` `𝕘` `𝕔`, and the alternative operators `**` to `∗` and `***` to `⋆`.
+/// Unicode spellings, `lambda`, `Lambda` and the placeholders `_x` `_y` `_f` `_g`
+/// to `λ`, `Λ`, `𝕩` `𝕪` `𝕗` `𝕘`, and the alternative operators `**` to `∗` and `***` to `⋆`.
 /// Everything else, including strings, is left untouched. Built-in aliases the
 /// code uses are listed in an `# Aliases used` comment at the end of the file.
 pub fn format(a: std.mem.Allocator, source: []const u8) ![]u8 {

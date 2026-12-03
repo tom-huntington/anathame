@@ -53,9 +53,9 @@ const Macro = struct {
     source: []const u8,
     names: std.StringHashMapUnmanaged(Instruction),
     operands: usize,
-    // HOFs using `_c` take a constant with `,`: `Hof,3 f`.
-    constant: bool = false,
-    bound: ?Instruction = null,
+    // Like built-in HOFs, `Hof,3 f` is `{Hof f},3`: it binds the trailing
+    // argument of the dyadic function the HOF makes.
+    argument: ?Instruction = null,
 };
 pub const Pattern = union(enum) {
     name: []const u8,
@@ -158,8 +158,7 @@ fn isScopeOpener(lexer: *const Lexer, token: []const u8, names: *const std.Strin
 }
 
 // HOFs are `Name =Lambda <scope>` using `_f` (and `_g` for dyadic HOFs). Their
-// title case names have one word when monadic, two when dyadic. A HOF using `_c`
-// takes a constant bound with `,`.
+// title case names have one word when monadic, two when dyadic.
 fn define(a: std.mem.Allocator, name: []const u8, source_body: []const u8, names: *std.StringHashMapUnmanaged(Instruction)) !void {
     var head: Lexer = .{ .source = source_body };
     const first = try head.next();
@@ -168,26 +167,24 @@ fn define(a: std.mem.Allocator, name: []const u8, source_body: []const u8, names
     var placeholders: Lexer = .{ .source = macro_source };
     var has_f = false;
     var has_g = false;
-    var has_c = false;
     var has_comp = false;
     while (try placeholders.next()) |token| {
         if (isKeyword(token, "Lambda")) return error.InvalidSyntax;
         has_f = has_f or isKeyword(token, "_f");
         has_g = has_g or isKeyword(token, "_g");
-        has_c = has_c or isKeyword(token, "_c");
         has_comp = has_comp or hasComponentPlaceholder(token);
     }
     const is_hof = std.ascii.isUpper(name[0]);
     var words: usize = 0;
     for (name) |c| words += @intFromBool(std.ascii.isUpper(c));
-    if (is_hof != is_lambda or is_lambda != has_f or (has_g and !has_f) or (has_c and !has_f) or (is_hof and words != @as(usize, if (has_g) 2 else 1))) {
-        std.debug.print("Invalid definition of '{s}': a higher order function is written `Name = Lambda ... _f` (monadic, one title case word)\nor `TwoWords = Lambda ... _f ... _g` (dyadic), with a scope after `Lambda` when the body combines functions: `Lambda\\ ...`; `_c` is the constant bound by `Name,3 f`; other names are lowercase and use no placeholders.\n", .{name});
+    if (is_hof != is_lambda or is_lambda != has_f or (has_g and !has_f) or (is_hof and words != @as(usize, if (has_g) 2 else 1))) {
+        std.debug.print("Invalid definition of '{s}': a higher order function is written `Name = Lambda ... _f` (monadic, one title case word)\nor `TwoWords = Lambda ... _f ... _g` (dyadic), with a scope after `Lambda` when the body combines functions: `Lambda\\ ...`; other names are lowercase and use no placeholders.\n", .{name});
         return error.InvalidFunctionName;
     }
     if (is_hof or has_comp) {
         if (std.mem.trim(u8, macro_source, " \t\r\n").len == 0) return error.InvalidSyntax;
         const macro = try a.create(Macro);
-        macro.* = .{ .name = name, .source = macro_source, .names = try names.clone(a), .operands = if (has_g) 2 else if (has_f) 1 else 0, .constant = has_c };
+        macro.* = .{ .name = name, .source = macro_source, .names = try names.clone(a), .operands = if (has_g) 2 else if (has_f) 1 else 0 };
         try names.put(a, name, .{ .scope = .{ .arity = 0, .instructions = &.{}, .macro_definition = macro } });
         return;
     }
@@ -438,14 +435,11 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             const previous = &result.items[result.items.len - 1];
             if (previous.* == .scope and previous.scope.macro_definition != null) {
                 const macro = previous.scope.macro_definition.?;
-                if (!macro.constant or macro.bound != null) {
-                    std.debug.print("'{s}' takes no constant: only a HOF using _c can be bound with ','.\n", .{macro.name});
-                    return error.WrongNumberOfArguments;
-                }
+                if (macro.operands == 0 or macro.argument != null) return error.WrongNumberOfArguments;
                 const argument = (try lexer.next()) orelse return error.ExpectedLiteral;
                 const specialized = try a.create(Macro);
                 specialized.* = macro.*;
-                specialized.bound = (try valueExpression(a, lexer, argument, names, 0)) orelse return error.ExpectedLiteral;
+                specialized.argument = (try valueExpression(a, lexer, argument, names, 0)) orelse return error.ExpectedLiteral;
                 previous.scope.macro_definition = specialized;
                 continue;
             }
@@ -853,14 +847,6 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
             const macro = instruction.scope.macro_definition.?;
             var local_names = try macro.names.clone(a);
             defer local_names.deinit(a);
-            if (macro.constant) {
-                const constant = macro.bound orelse {
-                    std.debug.print("'{s}' uses _c: bind its constant with ',', as in {s},3.\n", .{ macro.name, macro.name });
-                    return error.WrongNumberOfArguments;
-                };
-                try local_names.put(a, "_c", constant);
-                try local_names.put(a, "𝕔", constant);
-            }
             for (([_][]const u8{ "_f", "_g" })[0..macro.operands]) |placeholder| {
                 const operand = result.pop() orelse return error.ExpectedFunction;
                 if (isValue(operand) or operand == .combinator or operand == .alternative) return error.ExpectedFunction;
@@ -871,6 +857,21 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
             const body = try sequence(a, &body_lexer, null, false, true, &local_names);
             // `Pairwise = Lambda Stencil,2 _f` is a single function; a combination needs a scope: `Lambda\ ...`.
             instruction = if (body.len == 1 and body[0] == .scope and body[0].scope.macro_definition == null) body[0] else (try singleFunction(a, body)) orelse return error.InvalidSyntax;
+            if (macro.argument) |argument| {
+                if (@import("runtime.zig").functionArity(instruction) != 2) {
+                    std.debug.print("'{s},...' binds the second argument of the function '{s}' makes, but that function is not dyadic.\n", .{ macro.name, macro.name });
+                    return error.WrongNumberOfArguments;
+                }
+                const function = try a.create(Instruction);
+                function.* = instruction;
+                if (argument == .literal) {
+                    instruction = .{ .applied = .{ .function = function, .argument = argument.literal } };
+                } else {
+                    const bound = try a.create(Instruction);
+                    bound.* = argument;
+                    instruction = .{ .dynamic_applied = .{ .function = function, .argument = bound } };
+                }
+            }
         }
         var component = if (instruction == .component) instruction.component else null;
         if (component) |c| instruction = c.function.*;
