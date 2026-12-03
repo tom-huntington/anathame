@@ -82,6 +82,9 @@ A `_` after a name or number is a strand separator, so strand placeholders as `_
 
  For Advent of Code, there are superposition operators `fn1**fn2`, `constant1***constant2` to compute both parts in one expression.
 
+`Focus` is a setter: `Focus,i f` applies `f` to the part of its argument that `pick,i` selects and puts the result back:
+`Focus,1 sq` on `[1 2 3]` is `[1 4 3]`. In an index, `:` selects a whole axis, so `Focus,[: 1] reverse` reverses the second column of a matrix.
+
 `Unc` is uncurry. `Uny` is the unsnoc version. `Self` is the W combinator.  `Flip` reverses arguments of dyadic function.
 
 Supported types are f64 values, multidimensional f64 arrays, and tuples. 

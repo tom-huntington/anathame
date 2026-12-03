@@ -1,6 +1,12 @@
 const hofs = @import("builtins/hofs.zig");
 const std = @import("std");
 const ReservedBumpAllocator = @import("reserved_bump_allocator.zig").ReservedBumpAllocator;
+/// The value of the `:` literal: in an index, it selects the whole axis.
+/// A NaN whose payload differs from `null`'s.
+pub const slice: f64 = @bitCast(@as(u64, 0x7FF8_0000_0000_003A));
+pub fn isSlice(n: f64) bool {
+    return @as(u64, @bitCast(n)) == @as(u64, @bitCast(slice));
+}
 pub const Value = struct { data: []const f64 = &.{}, shape: []const usize = &.{}, tuple: ?[]const Value = null };
 /// Report the values at the point a shape constraint fails.
 pub fn shapeMismatch(context: []const u8, values: []const Value) error{ShapeMismatch} {
@@ -312,6 +318,13 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             retain_x = false;
             continue;
         }
+        if (instruction == .focus) {
+            const temporary = try hofs.focus(memory, first_argument, second_argument, instruction.focus);
+            result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
+            first_function = false;
+            retain_x = false;
+            continue;
+        }
         if (instruction == .switch_fn) {
             const temporary = try hofs.switchValue(memory, first_argument, second_argument, instruction.switch_fn);
             result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
@@ -512,7 +525,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .tuples => 2,
         .scope => |scope| scope.arity,
         .repeat => |r| if (r.second != null or (!r.fixed and r.count == null)) 2 else 1,
-        .split, .partition, .table, .flip, .map_accum, .switch_fn, .scan, .fold => 2,
+        .split, .partition, .table, .flip, .focus, .map_accum, .switch_fn, .scan, .fold => 2,
         .recurse, .find, .map_fold, .map_scan, .partials, .reduce, .unc, .uny, .join, .sort_with, .each => 1,
         .rows => |function| functionArity(function.*),
         .stencil => 2,

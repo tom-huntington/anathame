@@ -24,6 +24,7 @@ pub const Instruction = union(enum) {
     each_fill: *const Instruction,
     table: *const Instruction,
     flip: *const Instruction,
+    focus: *const Instruction,
     join: *const Instruction,
     switch_fn: struct { yes: *const Instruction, no: *const Instruction },
     unc: *const Instruction,
@@ -953,6 +954,18 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
                 flipped.* = bound;
                 try result.append(a, .{ .applied = .{ .function = flipped, .argument = instruction.partial.argument } });
             } else try result.append(a, bound);
+        } else if (std.mem.eql(u8, name, "Focus")) {
+            // `Focus,i f` applies f to the part of its argument that `pick,i` selects.
+            const operand = result.pop() orelse return error.ExpectedFunction;
+            if (@import("runtime.zig").functionArity(operand) != 1) return error.WrongNumberOfArguments;
+            const function = try a.create(Instruction);
+            function.* = operand;
+            const bound: Instruction = .{ .focus = function };
+            if (instruction == .partial) {
+                const focused = try a.create(Instruction);
+                focused.* = bound;
+                try result.append(a, .{ .applied = .{ .function = focused, .argument = instruction.partial.argument } });
+            } else try result.append(a, bound);
         } else if (std.mem.eql(u8, name, "Log") or std.mem.eql(u8, name, "Logshape")) {
             const operand = result.pop() orelse return error.ExpectedFunction;
             const arity = @import("runtime.zig").functionArity(operand) orelse return error.ExpectedFunction;
@@ -1332,6 +1345,7 @@ fn namedLiteral(a: std.mem.Allocator, token: []const u8, names: *const std.Strin
 
 fn literal(a: std.mem.Allocator, token: []const u8) !?Value {
     if (std.mem.eql(u8, token, "null")) return .{ .data = try a.dupe(f64, &.{std.math.nan(f64)}) };
+    if (std.mem.eql(u8, token, ":")) return .{ .data = try a.dupe(f64, &.{@import("runtime.zig").slice}) };
     if (std.mem.eql(u8, token, "inf") or std.mem.eql(u8, token, "-inf"))
         return .{ .data = try a.dupe(f64, &.{if (token[0] == '-') -std.math.inf(f64) else std.math.inf(f64)}), .shape = &.{} };
     if (token[0] == '@' or token[0] == '"' or token[0] == '$') {

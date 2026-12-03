@@ -55,7 +55,8 @@ pub const Lexer = struct {
             self.offset += 1;
             return self.source[start..self.offset];
         }
-        if (c == '<' or c == '>') return self.source[start..self.offset];
+        // A lone `:` is the slice sentinel, so `[:1]` lexes as `[ : 1 ]`.
+        if (c == ':' or c == '<' or c == '>') return self.source[start..self.offset];
         if (c == '|' and self.offset < self.source.len) {
             if (self.source[self.offset] == '>') {
                 self.offset += 1;
