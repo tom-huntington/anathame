@@ -25,42 +25,49 @@ pub const lambda_names = [_]struct { ascii: []const u8, unicode: []const u8 }{
 };
 
 /// Built-in HOF aliases, written with the same syntax as user-defined HOFs.
-pub const hof_aliases = [_]struct { name: []const u8, body: []const u8 }{
+pub const hof_aliases = [_]Alias{
     .{ .name = "Filter", .body = "Lambda\\ _f |sig keep.comp" },
     .{ .name = "Pairwise", .body = "Lambda\\ Stencil,2 _f" },
     .{ .name = "Sort.by", .body = "Lambda\\ _f rise |sig select" },
 };
 
-/// Built-in function aliases and what they expand to (see parser.zig), listed
-/// by `format` at the end of a file that uses them.
-const function_aliases = [_]struct { name: []const u8, body: []const u8 }{
+const Alias = struct { name: []const u8, body: []const u8 };
+
+/// Built-in function aliases: the parser replaces each name with its body.
+const function_aliases = [_]Alias{
     .{ .name = "all", .body = "Fold,1 and" },
     .{ .name = "any", .body = "Fold,0 or" },
     .{ .name = "sum", .body = "Fold,0 add" },
-    .{ .name = "total", .body = "flatten sum" },
+    .{ .name = "total", .body = "(flatten sum)" },
     .{ .name = "product", .body = "Reduce mul" },
     .{ .name = "lines", .body = "split,@\\n" },
     .{ .name = "inc", .body = "add,1" },
     .{ .name = "dec", .body = "sub,1" },
-    .{ .name = "differences", .body = "Stencil,2 Flip sub" },
-    .{ .name = "counts", .body = "sort unkeep" },
-    .{ .name = "rsub", .body = "Flip sub" },
+    .{ .name = "differences", .body = "(Stencil,2 Flip sub)" },
+    .{ .name = "counts", .body = "(sort unkeep)" },
+    .{ .name = "rsub", .body = "{Flip sub}" },
+};
+
+/// Aliases the parser expands by hand (`combinations.r` becomes `Tuples.r,2 less`).
+const special_aliases = [_]Alias{
     .{ .name = "combinations", .body = "Tuples,2 less" },
     .{ .name = "dot_product", .body = "InnerProduct add mul" },
 };
+
+/// Returns the body the function alias `token` expands to, if it is one.
+pub fn functionAlias(token: []const u8) ?[]const u8 {
+    for (function_aliases) |alias| if (std.mem.eql(u8, token, alias.name)) return alias.body;
+    return null;
+}
 
 const aliases_header = "# Aliases used\n";
 
 /// Returns the `name = body` line for the alias `token` refers to, if any.
 fn aliasLine(a: std.mem.Allocator, token: []const u8) !?[]const u8 {
-    for (hof_aliases) |alias| if (std.mem.eql(u8, token, alias.name))
-        return try std.fmt.allocPrint(a, "{s} ={s}", .{ alias.name, try formatCode(a, alias.body) });
-    for (function_aliases) |alias| {
-        const dotted = std.mem.eql(u8, alias.name, "combinations") and std.mem.startsWith(u8, token, "combinations.");
-        if (std.mem.eql(u8, token, alias.name) or dotted)
-            return try std.fmt.allocPrint(a, "{s} =\\ {s}", .{ alias.name, alias.body });
-    }
-    return null;
+    const alias: Alias = for (hof_aliases ++ function_aliases ++ special_aliases) |alias| {
+        if (std.mem.eql(u8, token, alias.name)) break .{ .name = alias.name, .body = alias.body };
+    } else if (std.mem.startsWith(u8, token, "combinations.")) special_aliases[0] else return null;
+    return try std.fmt.allocPrint(a, "{s} = {s}", .{ alias.name, try formatCode(a, alias.body) });
 }
 
 /// Returns the ASCII spelling of a lambda keyword or placeholder, or `token` unchanged.

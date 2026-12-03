@@ -518,44 +518,8 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             try result.appendSlice(a, try parse(a, try std.fmt.allocPrint(a, "Tuples{s},2 less", .{suffix})));
             continue;
         }
-        if (std.mem.eql(u8, token, "all") or std.mem.eql(u8, token, "any")) {
-            try result.appendSlice(a, try parse(a, if (std.mem.eql(u8, token, "all")) "Fold,1 and" else "Fold,0 or"));
-            continue;
-        }
-        if (std.mem.eql(u8, token, "sum")) {
-            try result.appendSlice(a, try parse(a, "Fold,0 add"));
-            continue;
-        }
-        if (std.mem.eql(u8, token, "total")) {
-            try result.appendSlice(a, try parse(a, "(flatten sum)"));
-            continue;
-        }
-        if (std.mem.eql(u8, token, "product")) {
-            try result.appendSlice(a, try parse(a, "Reduce mul"));
-            continue;
-        }
-        if (std.mem.eql(u8, token, "lines")) {
-            try result.appendSlice(a, try parse(a, "split,@\\n"));
-            continue;
-        }
-        if (std.mem.eql(u8, token, "inc")) {
-            try result.appendSlice(a, try parse(a, "add,1"));
-            continue;
-        }
-        if (std.mem.eql(u8, token, "dec")) {
-            try result.appendSlice(a, try parse(a, "sub,1"));
-            continue;
-        }
-        if (std.mem.eql(u8, token, "differences")) {
-            try result.appendSlice(a, try parse(a, "(Stencil,2 Flip sub)"));
-            continue;
-        }
-        if (std.mem.eql(u8, token, "counts")) {
-            try result.appendSlice(a, try parse(a, "(sort unkeep)"));
-            continue;
-        }
-        if (std.mem.eql(u8, token, "rsub")) {
-            try result.appendSlice(a, try parse(a, "{Flip sub}"));
+        if (fmt.functionAlias(token)) |body| {
+            try result.appendSlice(a, try parse(a, body));
             continue;
         }
         if (std.mem.startsWith(u8, token, "re.") and @import("primitives.zig").known(token)) {
