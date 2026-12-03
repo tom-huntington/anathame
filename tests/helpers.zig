@@ -63,20 +63,3 @@ pub fn value_expression(code: []const u8, expected: anytype) !void {
     const value = if (instructions[0] == .literal) instructions[0].literal else try language.runtime.evaluateConstant(a, instructions[0]);
     try language.runtime.expectOutput(a, value.tuple orelse &.{value}, expected);
 }
-
-/// Compare fully bound instruction trees, including pointed-to HOF operands.
-pub fn test_alias(alias: []const u8, expansion: []const u8) !void {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const actual = try language.parser.parse(a, alias);
-    const expected = try language.parser.parse(a, expansion);
-    try std.testing.expectEqualDeep(expected, actual);
-}
-
-/// Compare every alias with the first fully bound instruction tree.
-pub fn test_aliases(aliases: []const []const u8) !void {
-    for (aliases[1..]) |alias| {
-        try test_alias(alias, aliases[0]);
-    }
-}

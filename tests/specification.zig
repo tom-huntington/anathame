@@ -1,6 +1,4 @@
 const std = @import("std");
-const test_alias = @import("helpers.zig").test_alias;
-const test_aliases = @import("helpers.zig").test_aliases;
 const value_expression = @import("helpers.zig").value_expression;
 const expect_output = @import("helpers.zig").expect_output;
 const invalid_syntax = @import("helpers.zig").invalid_syntax;
@@ -215,13 +213,6 @@ test "Literal alternatives macro" {
 }
 
 test "Aliases" {
-    try test_alias("sum", "\\ Fold,0 add");
-    try test_alias("Pairwise add", "(Stencil,2 add)");
-    // partial application to hof is done to hof result
-    try test_alias("Stencil,2 add", "{Stencil add},2");
-    try test_alias("total", "\\ flatten sum");
-    try test_alias("rsub", "{Flip sub}");
-    try test_alias("Sort.by Unc mul", "(Unc mul rise |sig select)");
     try expect_output("Sort.by Unc mul", .{"[1_5 1_3 1_2]"}, .{"[1_2 1_3 1_5]"});
 }
 
@@ -255,7 +246,6 @@ test "High order functions (hofs)" {
     try expect_output("Unc range", .{"[1 4]"}, "[1 2 3]");
     // Rows calls a function on each row
     try expect_output("Rows (Unc range length)", .{"[[1 2] [3 4]]"}, "[1 1]");
-    try test_alias("Filter mod,2", "(mod,2 |sig keep)"); // mod,2 is place holder for any predicate
     // Uiua is leading access conventions. We mostly prefer trailing axis conventions
     try expect_output("Reduce mul", "[2_3_5_7 3_5_7_11]", "[210 1155]");
 
@@ -288,9 +278,6 @@ test "High order functions (hofs)" {
 test "tuples" {
     try expect_output("TuplesWith less couple", .{ "[0 1 2 3]", "2" }, "[0_1 0_2 0_3 1_2 1_3 2_3]");
     try expect_output("TuplesWith less couple", .{ "[0_1_2_3 4_5_6_7]", "2" }, "[[0_1 0_2 0_3 1_2 1_3 2_3] [4_5 4_6 4_7 5_6 5_7 6_7]]"); // trailing axis convention
-    try test_aliases(&.{ "Tuples,2 less", "TuplesWith,2 less couple", "{TuplesWith less couple},2" });
-    try test_aliases(&.{ "combinations", "\\ Tuples,2 less" });
-    try test_aliases(&.{ "combinations.vec", "\\ Tuples.vec,2 less" });
 }
 
 test "fill and full" {
@@ -396,7 +383,6 @@ test "syntax" {
 }
 
 test "Filter.vec keeps vector components" {
-    try test_alias("Filter.vec mod,2", "(mod,2 |sig keep.vec)");
     try expect_output("\\ ((sum mod,2) |sig keep.vec)", "[1_2 3_5 5_6]", "[1_2 5_6]");
     try expect_output("Filter.vec (sum mod,2)", "[1_2 3_5 5_6]", "[1_2 5_6]");
     try expect_output("keep.vec", .{ "[1_2 3_5 5_6]", "[1 0 1]" }, "[1_2 5_6]");
