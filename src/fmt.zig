@@ -24,6 +24,45 @@ pub const lambda_names = [_]struct { ascii: []const u8, unicode: []const u8 }{
     .{ .ascii = "_c", .unicode = "𝕔" },
 };
 
+/// Built-in HOF aliases, written with the same syntax as user-defined HOFs.
+pub const hof_aliases = [_]struct { name: []const u8, body: []const u8 }{
+    .{ .name = "Filter", .body = "Lambda\\ _f |sig keep.comp" },
+    .{ .name = "Pairwise", .body = "Lambda\\ Stencil,2 _f" },
+    .{ .name = "Sort.by", .body = "Lambda\\ _f rise |sig select" },
+};
+
+/// Built-in function aliases and what they expand to (see parser.zig), listed
+/// by `format` at the end of a file that uses them.
+const function_aliases = [_]struct { name: []const u8, body: []const u8 }{
+    .{ .name = "all", .body = "Fold,1 and" },
+    .{ .name = "any", .body = "Fold,0 or" },
+    .{ .name = "sum", .body = "Fold,0 add" },
+    .{ .name = "total", .body = "flatten sum" },
+    .{ .name = "product", .body = "Reduce mul" },
+    .{ .name = "lines", .body = "split,@\\n" },
+    .{ .name = "inc", .body = "add,1" },
+    .{ .name = "dec", .body = "sub,1" },
+    .{ .name = "differences", .body = "Stencil,2 Flip sub" },
+    .{ .name = "counts", .body = "sort unkeep" },
+    .{ .name = "rsub", .body = "Flip sub" },
+    .{ .name = "combinations", .body = "Tuples,2 less" },
+    .{ .name = "dot_product", .body = "InnerProduct add mul" },
+};
+
+const aliases_header = "# Aliases used\n";
+
+/// Returns the `name = body` line for the alias `token` refers to, if any.
+fn aliasLine(a: std.mem.Allocator, token: []const u8) !?[]const u8 {
+    for (hof_aliases) |alias| if (std.mem.eql(u8, token, alias.name))
+        return try std.fmt.allocPrint(a, "{s} ={s}", .{ alias.name, try formatCode(a, alias.body) });
+    for (function_aliases) |alias| {
+        const dotted = std.mem.eql(u8, alias.name, "combinations") and std.mem.startsWith(u8, token, "combinations.");
+        if (std.mem.eql(u8, token, alias.name) or dotted)
+            return try std.fmt.allocPrint(a, "{s} =\\ {s}", .{ alias.name, alias.body });
+    }
+    return null;
+}
+
 /// Returns the ASCII spelling of a lambda keyword or placeholder, or `token` unchanged.
 pub fn lambdaName(token: []const u8) []const u8 {
     for (lambda_names) |entry| if (std.mem.eql(u8, token, entry.unicode)) return entry.ascii;
@@ -49,8 +88,36 @@ fn unicodeName(name: []const u8) ?[]const u8 {
 /// Rewrites ASCII combinator names (`|sig`, and prefix `sig(`/`sig{`) to their
 /// Unicode spellings, `lambda`, `Lambda` and the placeholders `_x` `_y` `_f` `_g` `_c`
 /// to `λ`, `Λ`, `𝕩` `𝕪` `𝕗` `𝕘` `𝕔`, and the alternative operators `**` to `∗` and `***` to `⋆`.
-/// Everything else, including strings, is left untouched.
+/// Everything else, including strings, is left untouched. Built-in aliases the
+/// code uses are listed in an `# Aliases used` comment at the end of the file.
 pub fn format(a: std.mem.Allocator, source: []const u8) ![]u8 {
+    const newline = if (std.mem.indexOf(u8, source, "\r\n") != null) "\r\n" else "\n";
+    // Drop the alias comment from a previous format; it is rebuilt below.
+    const header = try std.mem.concat(a, u8, &.{ newline, newline, aliases_header[0 .. aliases_header.len - 1], newline });
+    const had_aliases = std.mem.lastIndexOf(u8, source, header);
+    const code = if (had_aliases) |end| source[0..end] else source;
+
+    var used: std.ArrayList([]const u8) = .empty;
+    var lexer: Lexer = .{ .source = code };
+    while (try lexer.next()) |token| {
+        const line = (try aliasLine(a, token)) orelse continue;
+        for (used.items) |previous| {
+            if (std.mem.eql(u8, previous, line)) break;
+        } else try used.append(a, line);
+    }
+
+    const formatted = try formatCode(a, code);
+    if (used.items.len == 0 and had_aliases == null) return formatted;
+    var out: std.ArrayList(u8) = .fromOwnedSlice(formatted);
+    out.shrinkRetainingCapacity(std.mem.trimEnd(u8, out.items, " \t\r\n").len);
+    if (used.items.len > 0) {
+        try out.appendSlice(a, header);
+        for (used.items) |line| try out.print(a, "# {s}{s}", .{ line, newline });
+    } else try out.appendSlice(a, newline);
+    return out.toOwnedSlice(a);
+}
+
+fn formatCode(a: std.mem.Allocator, source: []const u8) ![]u8 {
     var out: std.ArrayList(u8) = .empty;
     var lexer: Lexer = .{ .source = source };
     var copied: usize = 0;

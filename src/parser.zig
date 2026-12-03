@@ -101,12 +101,7 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
     return sequence(a, &lexer, null, false, true, &names);
 }
 
-// Built-in HOF aliases, written with the same syntax as user-defined HOFs.
-const hof_aliases = [_]struct { name: []const u8, body: []const u8 }{
-    .{ .name = "Filter", .body = "Lambda\\ _f |sig keep.comp" },
-    .{ .name = "Pairwise", .body = "Lambda\\ Stencil,2 _f" },
-    .{ .name = "Sort.by", .body = "Lambda\\ _f rise |sig select" },
-};
+const hof_aliases = fmt.hof_aliases;
 
 fn isKeyword(token: []const u8, keyword: []const u8) bool {
     return std.mem.eql(u8, fmt.lambdaName(token), keyword);
