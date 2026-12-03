@@ -24,14 +24,16 @@ pub const lambda_names = [_]struct { ascii: []const u8, unicode: []const u8 }{
     .{ .ascii = "_c", .unicode = "𝕔" },
 };
 
-/// Built-in HOF aliases, written with the same syntax as user-defined HOFs.
-pub const hof_aliases = [_]Alias{
+const Alias = struct { name: []const u8, body: []const u8 };
+
+/// Built-in definitions, written with the same syntax as user definitions. A
+/// `.comp` in the body takes the suffix of the call (`combinations.vec`), or none.
+pub const defined_aliases = [_]Alias{
     .{ .name = "Filter", .body = "Lambda\\ _f |sig keep.comp" },
     .{ .name = "Pairwise", .body = "Lambda\\ Stencil,2 _f" },
     .{ .name = "Sort.by", .body = "Lambda\\ _f rise |sig select" },
+    .{ .name = "combinations", .body = "\\ Tuples.comp,2 less" },
 };
-
-const Alias = struct { name: []const u8, body: []const u8 };
 
 /// Built-in function aliases: the parser replaces each name with its body.
 const function_aliases = [_]Alias{
@@ -48,9 +50,9 @@ const function_aliases = [_]Alias{
     .{ .name = "rsub", .body = "{Flip sub}" },
 };
 
-/// Aliases the parser expands by hand (`combinations.r` becomes `Tuples.r,2 less`).
+/// `dot_product` is built into the parser as `InnerProduct add mul`, so that it
+/// can also take a constant: `dot_product,v`.
 const special_aliases = [_]Alias{
-    .{ .name = "combinations", .body = "Tuples,2 less" },
     .{ .name = "dot_product", .body = "InnerProduct add mul" },
 };
 
@@ -64,9 +66,13 @@ const aliases_header = "# Aliases used\n";
 
 /// Returns the `name = body` line for the alias `token` refers to, if any.
 fn aliasLine(a: std.mem.Allocator, token: []const u8) !?[]const u8 {
-    const alias: Alias = for (hof_aliases ++ function_aliases ++ special_aliases) |alias| {
-        if (std.mem.eql(u8, token, alias.name)) break .{ .name = alias.name, .body = alias.body };
-    } else if (std.mem.startsWith(u8, token, "combinations.")) special_aliases[0] else return null;
+    // A dotted call like `combinations.vec` uses the definition before the dot.
+    const dot = std.mem.indexOfScalar(u8, token, '.') orelse token.len;
+    const alias: Alias = for (defined_aliases ++ function_aliases ++ special_aliases) |alias| {
+        if (std.mem.eql(u8, token, alias.name)) break alias;
+    } else for (defined_aliases) |alias| {
+        if (std.mem.eql(u8, token[0..dot], alias.name)) break alias;
+    } else return null;
     return try std.fmt.allocPrint(a, "{s} = {s}", .{ alias.name, try formatCode(a, alias.body) });
 }
 

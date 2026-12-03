@@ -68,7 +68,7 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
     var lexer: Lexer = .{ .source = source };
     var names: std.StringHashMapUnmanaged(Instruction) = .empty;
     defer names.deinit(a);
-    for (hof_aliases) |alias| try define(a, alias.name, alias.body, &names);
+    for (fmt.defined_aliases) |alias| try define(a, alias.name, alias.body, &names);
     while (true) {
         const start = lexer.offset;
         const name = (try lexer.next()) orelse break;
@@ -101,7 +101,6 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
     return sequence(a, &lexer, null, false, true, &names);
 }
 
-const hof_aliases = fmt.hof_aliases;
 
 fn isKeyword(token: []const u8, keyword: []const u8) bool {
     return std.mem.eql(u8, fmt.lambdaName(token), keyword);
@@ -511,11 +510,6 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             const suffix = if (dot) |i| token[i..] else if (std.mem.eql(u8, name, "second")) "" else ".r";
             const index = if (std.mem.eql(u8, name, "first")) "0" else if (std.mem.eql(u8, name, "last")) "-1" else "1";
             try result.appendSlice(a, try parse(a, try std.fmt.allocPrint(a, "select{s},{s}", .{ suffix, index })));
-            continue;
-        }
-        if (std.mem.eql(u8, token, "combinations") or std.mem.startsWith(u8, token, "combinations.")) {
-            const suffix = token["combinations".len..];
-            try result.appendSlice(a, try parse(a, try std.fmt.allocPrint(a, "Tuples{s},2 less", .{suffix})));
             continue;
         }
         if (fmt.functionAlias(token)) |body| {
