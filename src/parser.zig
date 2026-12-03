@@ -68,7 +68,18 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
     var lexer: Lexer = .{ .source = source };
     var names: std.StringHashMapUnmanaged(Instruction) = .empty;
     defer names.deinit(a);
-    for (fmt.defined_aliases) |alias| try define(a, alias.name, alias.body, &names);
+    for (fmt.defined_aliases) |alias| {
+        try define(a, alias.name, alias.body, &names);
+        // `dec = \ sub,1` is the `sub,1` node itself, so ApplyUnder and `,` see through it.
+        const definition = names.getPtr(alias.name).?;
+        if (definition.* == .scope) {
+            const scope = definition.scope;
+            if (scope.macro_definition == null and scope.parameters.len == 0 and scope.default_arguments == null and
+                scope.instructions.len == 1 and (scope.instructions[0] == .primitive or scope.instructions[0] == .partial) and
+                @import("runtime.zig").functionArity(scope.instructions[0]) == scope.arity)
+                definition.* = scope.instructions[0];
+        }
+    }
     while (true) {
         const start = lexer.offset;
         const name = (try lexer.next()) orelse break;
@@ -512,10 +523,6 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             try result.appendSlice(a, try parse(a, try std.fmt.allocPrint(a, "select{s},{s}", .{ suffix, index })));
             continue;
         }
-        if (fmt.functionAlias(token)) |body| {
-            try result.appendSlice(a, try parse(a, body));
-            continue;
-        }
         if (std.mem.startsWith(u8, token, "re.") and @import("primitives.zig").known(token)) {
             const pattern = (try lexer.next()) orelse return error.ExpectedLiteral;
             // Regex literals preserve backslashes for the regex parser.
@@ -842,10 +849,9 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
             .partial => |partial| partial.name,
             else => "",
         };
-        if (std.mem.eql(u8, name, "InnerProduct") or std.mem.eql(u8, name, "dot_product")) {
-            const alias = std.mem.eql(u8, name, "dot_product");
-            const reduce = if (alias) Instruction{ .primitive = "add" } else result.pop() orelse return error.ExpectedFunction;
-            const combine = if (alias) Instruction{ .primitive = "mul" } else result.pop() orelse return error.ExpectedFunction;
+        if (std.mem.eql(u8, name, "InnerProduct")) {
+            const reduce = result.pop() orelse return error.ExpectedFunction;
+            const combine = result.pop() orelse return error.ExpectedFunction;
             if (reduce != .primitive or combine != .primitive) return error.ExpectedFunction;
             const product_name = try std.fmt.allocPrint(a, "InnerProduct.{s}.{s}", .{ reduce.primitive, combine.primitive });
             if (@import("builtins/products.zig").lookup(product_name) == null) return error.ExpectedMonoid;

@@ -216,11 +216,11 @@ test "Literal alternatives macro" {
 }
 
 test "Aliases" {
-    try test_alias("sum", "Fold,0 add");
+    try test_alias("sum", "\\ Fold,0 add");
     try test_alias("Pairwise add", "(Stencil,2 add)");
     // partial application to hof is done to hof result
     try test_alias("Stencil,2 add", "{Stencil add},2");
-    try test_alias("total", "(flatten sum)");
+    try test_alias("total", "\\ flatten sum");
     try test_alias("rsub", "{Flip sub}");
     try test_alias("Sort.by Unc mul", "(Unc mul rise |sig select)");
     try expect_output("Sort.by Unc mul", .{"[1_5 1_3 1_2]"}, .{"[1_2 1_3 1_5]"});
