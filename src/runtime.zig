@@ -106,7 +106,10 @@ pub fn evaluate(memory: *ReservedBumpAllocator, code: []const u8, input: ?[]cons
         const values = try a.alloc(Value, parsed.len);
         for (parsed, values) |instruction, *value| value.* = switch (instruction) {
             .literal => |literal| literal,
-            else => return error.InvalidInput,
+            else => {
+                std.debug.print("InvalidInput: program arguments must be literals, got: {s}\n", .{source});
+                return error.InvalidInput;
+            },
         };
         break :blk values;
     } else program.scope.default_arguments orelse return error.WrongNumberOfArguments;
@@ -453,10 +456,17 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             std.debug.print("Unimplemented primitive: {s}\n", .{name});
             return error.UnimplementedPrimitive;
         };
-        const temporary = if (instruction == .partial)
-            try function(memory.allocator(), first_argument, instruction.partial.argument)
-        else
-            try function(memory.allocator(), first_argument, second_argument);
+        const right_argument = if (instruction == .partial) instruction.partial.argument else second_argument;
+        const temporary = function(memory.allocator(), first_argument, right_argument) catch |err| {
+            if (err == error.InvalidInput) {
+                std.debug.print("InvalidInput in {s}\n  x: ", .{name});
+                printDiagnosticValue(first_argument);
+                std.debug.print("\n  y: ", .{});
+                printDiagnosticValue(right_argument);
+                std.debug.print("\n", .{});
+            }
+            return err;
+        };
         result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
         first_function = false;
         retain_x = false;
