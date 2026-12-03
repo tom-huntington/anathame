@@ -209,6 +209,8 @@ fn runOnce(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, optio
     const input = if (values.items.len == 0) null else try std.mem.join(a, "; ", values.items);
     const result = runtime.evaluate(memory, code, input) catch |err| {
         std.debug.print("{s}\n", .{@errorName(err)});
+        // Shows where in the interpreter the error was raised (Debug and ReleaseSafe builds only).
+        if (@errorReturnTrace()) |trace| std.debug.dumpErrorReturnTrace(trace);
         std.process.exit(1);
     };
     try writeOutput(memory, io, result, "");
