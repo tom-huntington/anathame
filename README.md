@@ -10,7 +10,7 @@ a |comb1 b c |comb2 d = comb2(comb1(a b c) d)
 ```
 
 The diagrams at https://www.uiua.org/docs/combinators are most helpful. `|b` and `|b₁` are implicit. Combinators are written with ASCII names, e.g. `|sig`, `|phi1`, `|chi`, or their Unicode spellings `|σ`, `|φ₁`, `|χ`.
-`anathame fmt <file>...` rewrites ASCII names to Unicode (also `lambda` `Lambda` `_x` `_y` `_f` `_g` `_c` to `λ` `Λ` `𝕩` `𝕪` `𝕗` `𝕘` `𝕔`); `run` does this before running, and `watch` on each change. It also lists the built-in aliases a file uses, such as `differences = \ Stencil,2 Flip sub`, in an `# Aliases used` comment at the end of the file.
+`anathame fmt <file>...` rewrites ASCII names to Unicode (also `lambda` `Lambda` `_x` `_y` `_f` `_g` `_c` to `λ` `Λ` `𝕩` `𝕪` `𝕗` `𝕘` `𝕔`); `run` does this before running, and `watch` on each change. It also lists the built-in aliases a file uses, such as `differences = Stencil,2 Flip sub`, in an `# Aliases used` comment at the end of the file.
 The 3-function combinators check the first function's arity: `|d2`/`|x` take a monadic one, `|chi`/`|phi1` a dyadic one.
 
 | Arity pattern | Combinator  | Definition |
@@ -38,6 +38,8 @@ a |comb1 \ b |comb2 c = comb1(a comb2(b c))
 
 The arity of a scope must be declared. `()` is a monadic scope, `{}` is dyadic.
 `\` is monadic, `\\` is dyadic. Each combinator `|comb` has unqiue arity.
+A definition whose body is a single function of known arity needs no scope: `differences = Stencil,2 Flip sub`, `dec = sub,1`.
+A combination of functions does: `total =\ flatten sum`.
 
 Higher order functions have Haskell's call syntax.
 Monadic high order functions are capitialized and consume one argument to right: `Reduce add`.
