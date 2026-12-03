@@ -183,12 +183,16 @@ fn watch(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, raw_arg
     }
 }
 
-/// Runs the program once, with the same arguments as watch.
+/// Formats the file, then runs the program once, with the same arguments as watch.
 fn run(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, args: []const []const u8) !void {
     const options = WatchOptions.parse(args) catch |err| {
         std.debug.print("{s}\nUsage: anathame [--env NAME=value] run <file> [-x value | -x @path] [-y value | -y @path]\n", .{@errorName(err)});
         std.process.exit(1);
     };
+    // As in watch, a file that fails to format is still run, so evaluation reports the error.
+    const checkpoint = memory.checkpoint();
+    _ = formatFile(memory.allocator(), io, options.file) catch false;
+    memory.restore(checkpoint);
     return runOnce(memory, io, options);
 }
 
