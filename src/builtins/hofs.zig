@@ -168,7 +168,8 @@ pub fn switchValue(memory: *ReservedBumpAllocator, x: Value, condition: Value, b
     return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{count}, output_shape.? }) };
 }
 
-/// Map tuple elements or trailing array components and stack the results.
+/// Map tuple elements or trailing array components and stack the results;
+/// non-rectangular results are returned as a tuple, nested along the frame.
 pub fn each(memory: *ReservedBumpAllocator, x: Value, function: *const @import("../parser.zig").Instruction, fill: ?Value, dimensions: usize) anyerror!Value {
     if (functionArity(function.*) != 1) return error.WrongNumberOfArguments;
     if (x.tuple != null) return eachItems(memory, x, function, fill);
@@ -182,6 +183,7 @@ pub fn each(memory: *ReservedBumpAllocator, x: Value, function: *const @import("
     // Flatten the frame so each component is a contiguous row.
     const shape = try std.mem.concat(a, usize, &.{ &.{count}, x.shape[split..] });
     const stacked = try eachItems(memory, .{ .data = x.data, .shape = shape }, function, fill);
+    if (stacked.tuple) |results| return nestTuple(a, results, frame);
     return .{ .data = stacked.data, .shape = try std.mem.concat(a, usize, &.{ frame, stacked.shape[1..] }) };
 }
 
@@ -230,18 +232,27 @@ fn eachItems(memory: *ReservedBumpAllocator, items: Value, function: *const @imp
         }
         return .{ .data = data, .shape = try std.mem.concat(a, usize, &.{ &.{count}, shape }) };
     }
+    const results = try a.alloc(Value, probes);
+    var rectangular = true;
     var data: std.ArrayList(f64) = .empty;
-    var output_shape: ?[]const usize = null;
-    for (0..probes) |i| {
+    for (results, 0..) |*result, i| {
         const item = if (items.tuple) |tuple| tuple[i] else try rowArgument(a, items, i);
-        const result = try evaluateScope(memory, &.{function.*}, item, item);
-        if (result.tuple != null) return error.ExpectedArray;
-        if (output_shape) |shape| {
-            if (!std.mem.eql(usize, shape, result.shape)) return shapeMismatch("each", &.{ firstResult(data.items, shape), result });
-        } else output_shape = try a.dupe(usize, result.shape);
-        if (i < count) try data.appendSlice(a, result.data);
+        result.* = try evaluateScope(memory, &.{function.*}, item, item);
+        if (result.tuple != null or (i > 0 and !std.mem.eql(usize, results[0].shape, result.shape))) rectangular = false;
+        if (rectangular and i < count) try data.appendSlice(a, result.data);
     }
-    return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{count}, output_shape orelse &.{} }) };
+    if (!rectangular) return .{ .tuple = results[0..count] };
+    const shape: []const usize = if (results.len == 0) &.{} else results[0].shape;
+    return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{count}, shape }) };
+}
+
+/// Group a flat list of results into nested tuples following the frame axes.
+fn nestTuple(a: std.mem.Allocator, results: []const Value, frame: []const usize) !Value {
+    if (frame.len <= 1) return .{ .tuple = results };
+    const groups = try a.alloc(Value, frame[0]);
+    const group_len = if (frame[0] == 0) 0 else results.len / frame[0];
+    for (groups, 0..) |*group, i| group.* = try nestTuple(a, results[i * group_len .. (i + 1) * group_len], frame[1..]);
+    return .{ .tuple = groups };
 }
 
 pub fn rows(memory: *ReservedBumpAllocator, x: Value, y: Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
