@@ -177,6 +177,42 @@ pub fn reverse(a: std.mem.Allocator, x: Value, _: Value) !Value {
     return .{ .data = data, .shape = x.shape };
 }
 
+/// Whether every element of each trailing-axis vector is the same; scalars and
+/// vectors of length 0 or 1 are all equal.
+pub fn all_equal(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    if (x.tuple != null) return error.ExpectedArray;
+    if (x.shape.len == 0) return .{ .data = try a.dupe(f64, &.{1}) };
+    return allEqualComponents(a, x, 0);
+}
+
+/// Whether the cells along the axis preceding the selected component dimensions
+/// all match the first, as Uiua's match: NaNs are equal, as are signed zeros.
+pub fn allEqualComponents(a: std.mem.Allocator, x: Value, dimensions: usize) !Value {
+    if (x.tuple != null) return error.ExpectedArray;
+    if (dimensions >= x.shape.len) return error.InvalidAxis;
+    const axis = x.shape.len - dimensions - 1;
+    const width = x.shape[axis];
+    var cell_size: usize = 1;
+    for (x.shape[axis + 1 ..]) |dim| cell_size = try std.math.mul(usize, cell_size, dim);
+    var groups: usize = 1;
+    for (x.shape[0..axis]) |dim| groups = try std.math.mul(usize, groups, dim);
+    const data = try a.alloc(f64, groups);
+    for (data, 0..) |*result, group| {
+        const items = x.data[group * width * cell_size ..][0 .. width * cell_size];
+        result.* = 1;
+        if (width < 2) continue;
+        for (cell_size..items.len) |i| {
+            const l = items[i % cell_size];
+            const r = items[i];
+            if (l != r and !(std.math.isNan(l) and std.math.isNan(r))) {
+                result.* = 0;
+                break;
+            }
+        }
+    }
+    return .{ .data = data, .shape = try a.dupe(usize, x.shape[0..axis]) };
+}
+
 /// Number of leading-axis rows; scalars have one row.
 pub fn length(a: std.mem.Allocator, x: Value, _: Value) !Value {
     if (x.tuple != null) return error.ExpectedArray;
