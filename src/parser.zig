@@ -65,11 +65,11 @@ pub const Pattern = union(enum) {
     extractor: struct { function: Instruction, pattern: *const Pattern },
 };
 
-/// Built-in definitions, written with the same syntax as user definitions and
+/// The standard library: built-in definitions, written with the same syntax as user definitions and
 /// parsed once into the names table; one used by another (`total` uses `sum`)
 /// is defined first. A `.comp` in the body takes the suffix of the call
 /// (`combinations.vec`), or none. fmt lists the ones a file uses.
-pub const aliases = std.StaticStringMap([]const u8).initComptime(.{
+pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
     .{ "Filter", "Lambda\\ _f |sig keep.comp" },
     .{ "Pairwise", "Lambda Stencil,2 _f" },
     .{ "Sort.by", "Lambda\\ _f rise |sig select" },
@@ -89,11 +89,11 @@ pub const aliases = std.StaticStringMap([]const u8).initComptime(.{
     .{ "half", "div,2" },
 });
 
-fn defineAlias(a: std.mem.Allocator, name: []const u8, names: *std.StringHashMapUnmanaged(Instruction)) !void {
+fn defineStd(a: std.mem.Allocator, name: []const u8, names: *std.StringHashMapUnmanaged(Instruction)) !void {
     if (names.contains(name)) return;
-    const body = aliases.get(name).?;
+    const body = stdlib.get(name).?;
     var lexer: Lexer = .{ .source = body };
-    while (try lexer.next()) |token| if (aliases.has(token)) try defineAlias(a, token, names);
+    while (try lexer.next()) |token| if (stdlib.has(token)) try defineStd(a, token, names);
     try define(a, name, body, names);
 }
 
@@ -101,7 +101,7 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
     var lexer: Lexer = .{ .source = source };
     var names: std.StringHashMapUnmanaged(Instruction) = .empty;
     defer names.deinit(a);
-    for (aliases.keys()) |name| try defineAlias(a, name, &names);
+    for (stdlib.keys()) |name| try defineStd(a, name, &names);
     while (true) {
         const start = lexer.offset;
         const name = (try lexer.next()) orelse break;

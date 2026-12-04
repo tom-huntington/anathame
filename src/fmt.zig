@@ -24,14 +24,14 @@ pub const lambda_names = [_]struct { ascii: []const u8, unicode: []const u8 }{
 };
 
 const parser = @import("parser.zig");
-const aliases_header = "# Aliases used\n";
+const std_header = "# std imports\n";
 
-/// Returns the `name = body` line for the alias `token` refers to, if any.
-fn aliasLine(a: std.mem.Allocator, token: []const u8) !?[]const u8 {
+/// Returns the `name = body` line for the std definition `token` refers to, if any.
+fn stdLine(a: std.mem.Allocator, token: []const u8) !?[]const u8 {
     // A dotted call like `combinations.vec` uses the definition before the dot.
     const dot = std.mem.indexOfScalar(u8, token, '.') orelse token.len;
-    const name = if (parser.aliases.has(token)) token else token[0..dot];
-    const body = parser.aliases.get(name) orelse return null;
+    const name = if (parser.stdlib.has(token)) token else token[0..dot];
+    const body = parser.stdlib.get(name) orelse return null;
     return try std.fmt.allocPrint(a, "{s} = {s}", .{ name, try formatCode(a, body) });
 }
 
@@ -60,26 +60,26 @@ fn unicodeName(name: []const u8) ?[]const u8 {
 /// Rewrites ASCII combinator names (`|sig`, and prefix `sig(`/`sig{`) to their
 /// Unicode spellings, `lambda`, `Lambda` and the placeholders `_x` `_y` `_f` `_g`
 /// to `λ`, `Λ`, `𝕩` `𝕪` `𝕗` `𝕘`, and the alternative operators `**` to `∗` and `***` to `⋆`.
-/// Everything else, including strings, is left untouched. Built-in aliases the
-/// code uses are listed in an `# Aliases used` comment at the end of the file.
+/// Everything else, including strings, is left untouched. std definitions the
+/// code uses are listed in an `# std imports` comment at the end of the file.
 pub fn format(a: std.mem.Allocator, source: []const u8) ![]u8 {
     const newline = if (std.mem.indexOf(u8, source, "\r\n") != null) "\r\n" else "\n";
-    // Drop the alias comment from a previous format; it is rebuilt below.
-    const header = try std.mem.concat(a, u8, &.{ newline, newline, aliases_header[0 .. aliases_header.len - 1], newline });
-    const had_aliases = std.mem.lastIndexOf(u8, source, header);
-    const code = if (had_aliases) |end| source[0..end] else source;
+    // Drop the std imports comment from a previous format; it is rebuilt below.
+    const header = try std.mem.concat(a, u8, &.{ newline, newline, std_header[0 .. std_header.len - 1], newline });
+    const had_imports = std.mem.lastIndexOf(u8, source, header);
+    const code = if (had_imports) |end| source[0..end] else source;
 
     var used: std.ArrayList([]const u8) = .empty;
     var lexer: Lexer = .{ .source = code };
     while (try lexer.next()) |token| {
-        const line = (try aliasLine(a, token)) orelse continue;
+        const line = (try stdLine(a, token)) orelse continue;
         for (used.items) |previous| {
             if (std.mem.eql(u8, previous, line)) break;
         } else try used.append(a, line);
     }
 
     const formatted = try formatCode(a, code);
-    if (used.items.len == 0 and had_aliases == null) return formatted;
+    if (used.items.len == 0 and had_imports == null) return formatted;
     var out: std.ArrayList(u8) = .fromOwnedSlice(formatted);
     out.shrinkRetainingCapacity(std.mem.trimEnd(u8, out.items, " \t\r\n").len);
     if (used.items.len > 0) {

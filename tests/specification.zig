@@ -212,7 +212,7 @@ test "Literal alternatives macro" {
     try expect_output("\\ (sq ** mul,3) |b (mul,5 ** mul,7)", .{"2"}, .{"[20_28 30_42]"});
 }
 
-test "Aliases" {
+test "Standard library" {
     try expect_output("Sort.by Unc mul", .{"[1_5 1_3 1_2]"}, .{"[1_2 1_3 1_5]"});
 }
 

@@ -10,7 +10,7 @@ a |comb1 b c |comb2 d = comb2(comb1(a b c) d)
 ```
 
 The diagrams at https://www.uiua.org/docs/combinators are most helpful. `|b` and `|b₁` are implicit. Combinators are written with ASCII names, e.g. `|sig`, `|phi1`, `|chi`, or their Unicode spellings `|σ`, `|φ₁`, `|χ`.
-`anathame fmt <file>...` rewrites ASCII names to Unicode (also `lambda` `Lambda` `_x` `_y` `_f` `_g` to `λ` `Λ` `𝕩` `𝕪` `𝕗` `𝕘`); `run` does this before running, and `watch` on each change. It also lists the built-in aliases a file uses, such as `differences = Stencil,2 Flip sub`, in an `# Aliases used` comment at the end of the file.
+`anathame fmt <file>...` rewrites ASCII names to Unicode (also `lambda` `Lambda` `_x` `_y` `_f` `_g` to `λ` `Λ` `𝕩` `𝕪` `𝕗` `𝕘`); `run` does this before running, and `watch` on each change. It also lists the standard library definitions a file uses, such as `differences = Stencil,2 Flip sub`, in an `# std imports` comment at the end of the file.
 The 3-function combinators check the first function's arity: `|d2`/`|x` take a monadic one, `|chi`/`|phi1` a dyadic one.
 
 | Arity pattern | Combinator  | Definition |
@@ -62,7 +62,7 @@ BothThen =Lambda\ _f |phi _g couple
 Scale = Lambda lambda _x |> _f mul,_y
 \ Twice add,1 Scale,3 sq
 ```
-The HOF aliases `Filter` (`Lambda\ _f |sig keep.comp`), `Pairwise` (`Lambda Stencil,2 _f`)
+The standard library HOFs `Filter` (`Lambda\ _f |sig keep.comp`), `Pairwise` (`Lambda Stencil,2 _f`)
 and `Sort.by` (`Lambda\ _f rise |sig select`) are defined the same way.
 
 No raw loops. `Reduce` is Haskell's foldl1, `Partials` is scanl1.

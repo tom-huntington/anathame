@@ -3,7 +3,7 @@ part1 =\ prepend,0 differences ApplyUnder mod,6 dec sum
 part2 =\ replace,[0_6] sort reverse part1
 \ indexin^"roygbv" part1∗part2
 
-# Aliases used
+# std imports
 # differences = Stencil,2 Flip sub
 # dec = sub,1
 # sum = Fold,0 add

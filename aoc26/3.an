@@ -1,6 +1,6 @@
 \ lines eq,@# where w\\trees-> combinations.vec,2 \ (Unj.vec sub mul.c,i |s add  memberof.vec^trees Unc and ) |σ keep.mat slice,[: : 1] Unc eq sum∗(length half)
 
-# Aliases used
+# std imports
 # lines = split,@\n
 # combinations = λ 𝕩 |> Tuples.comp,𝕪 less
 # sum = Fold,0 add
