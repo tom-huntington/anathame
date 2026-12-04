@@ -286,14 +286,19 @@ pub fn uncons(a: std.mem.Allocator, x: Value, _: Value) !Value {
 }
 
 pub fn unconsComponents(a: std.mem.Allocator, x: Value, dimensions: usize) !Value {
-    return splitComponents(a, x, dimensions, false);
+    return splitComponents(a, x, dimensions, false, true);
 }
 
 pub fn unsnocComponents(a: std.mem.Allocator, x: Value, dimensions: usize) !Value {
-    return splitComponents(a, x, dimensions, true);
+    return splitComponents(a, x, dimensions, true, true);
 }
 
-fn splitComponents(a: std.mem.Allocator, x: Value, dimensions: usize, from_end: bool) !Value {
+/// Like unconsComponents, but both parts keep the split axis: the first has length 1.
+pub fn unjoinComponents(a: std.mem.Allocator, x: Value, dimensions: usize) !Value {
+    return splitComponents(a, x, dimensions, false, false);
+}
+
+fn splitComponents(a: std.mem.Allocator, x: Value, dimensions: usize, from_end: bool, squeeze: bool) !Value {
     if (x.tuple != null) return error.ExpectedArray;
     if (dimensions >= x.shape.len) return error.InvalidAxis;
     const axis = x.shape.len - dimensions - 1;
@@ -313,12 +318,17 @@ fn splitComponents(a: std.mem.Allocator, x: Value, dimensions: usize, from_end: 
         @memcpy(rest[i * (width - 1) * cell_size ..][0 .. (width - 1) * cell_size], x.data[start + (if (from_end) 0 else cell_size) ..][0 .. (width - 1) * cell_size]);
     }
     // A pair splits into two cells of the same shape: squeeze the singleton remainder axis.
-    const rest_shape = if (width == 2) shape else blk: {
+    const rest_shape = if (squeeze and width == 2) shape else blk: {
         const s = try a.dupe(usize, x.shape);
         s[axis] -= 1;
         break :blk s;
     };
-    const item: Value = .{ .data = data, .shape = shape };
+    const item_shape = if (squeeze) shape else blk: {
+        const s = try a.dupe(usize, x.shape);
+        s[axis] = 1;
+        break :blk s;
+    };
+    const item: Value = .{ .data = data, .shape = item_shape };
     const remainder: Value = .{ .data = rest, .shape = rest_shape };
     return .{ .tuple = try a.dupe(Value, if (from_end) &.{ remainder, item } else &.{ item, remainder }) };
 }

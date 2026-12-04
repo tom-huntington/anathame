@@ -96,7 +96,7 @@ A `_` after a name or number is a strand separator, so strand placeholders as `_
 `Focus,1 sq` on `[1 2 3]` is `[1 4 3]`. In an index, `:` selects a whole axis, so `Focus,[: 1] reverse` reverses the second column of a matrix.
 `slice` is the getter: `slice,[: 1]` returns the second column of a matrix.
 
-`Unc` is uncurry. `Uny` is the unsnoc version. `Self` is the W combinator.  `Flip` reverses arguments of dyadic function.
+`Unc` is uncurry. `Uny` is the unsnoc version. `Unj` (unjoin) is `Unc` without squeezing: both parts keep the split axis, so `Unj.vec` on shape `{n,2,2}` gives two arrays of shape `{n,1,2}`. `Self` is the W combinator.  `Flip` reverses arguments of dyadic function.
 
 Supported types are f64 values, multidimensional f64 arrays, and tuples. 
 Strings are f64 code points. `log.str`, `Log.str` will print them as strings.

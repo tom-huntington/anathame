@@ -42,7 +42,7 @@ pub fn arity(name: []const u8) ?usize {
         .{ "Split", {} },          .{ "Repeat", {} },        .{ "Repeat.check", {} },    .{ "Fix", {} },
         .{ "Fix.check", {} },      .{ "Tuples", {} },        .{ "TuplesWith", {} },      .{ "Stencil", {} },
         .{ "Table", {} },          .{ "Rows", {} },          .{ "Flip", {} },            .{ "Focus", {} },         .{ "Join", {} },
-        .{ "Switch", {} },         .{ "Sort.with", {} },     .{ "Unc", {} },             .{ "MapAccum", {} },
+        .{ "Switch", {} },         .{ "Sort.with", {} },     .{ "Unc", {} },             .{ "Unj", {} },             .{ "MapAccum", {} },
         .{ "Log", {} },            .{ "Logshape", {} },      .{ "ApplyUnder", {} },      .{ "Mapaccum", {} },
         .{ "add", {} },            .{ "mul", {} },           .{ "multiply", {} },        .{ "sub", {} },
         .{ "subtract", {} },       .{ "and", {} },           .{ "or", {} },              .{ "div", {} },
@@ -293,6 +293,7 @@ pub const names = [_][]const u8{
     "Switch",
     "Sort.with",
     "Unc",
+    "Unj",
     "Uny",
     "Scan",
     "Partials",
@@ -383,7 +384,7 @@ pub fn lookup(name: []const u8) ?Function {
     const axis_monomorphic = @import("builtins/axis_monomorphic.zig");
     inline for (.{ pervasives, axis_polymorphic, axis_monomorphic }) |implementations| {
         inline for (comptime std.meta.declarations(implementations)) |decl| {
-            if (comptime std.mem.eql(u8, decl, "keepComponents") or std.mem.eql(u8, decl, "unconsComponents") or std.mem.eql(u8, decl, "unsnocComponents") or std.mem.eql(u8, decl, "selectComponents") or std.mem.eql(u8, decl, "indexinComponents") or std.mem.eql(u8, decl, "memberofComponents") or std.mem.eql(u8, decl, "sortComponents") or std.mem.eql(u8, decl, "deduplicateComponents") or std.mem.eql(u8, decl, "unkeepComponents") or std.mem.eql(u8, decl, "arrayShape") or std.mem.eql(u8, decl, "extractNumbers")) continue;
+            if (comptime std.mem.eql(u8, decl, "keepComponents") or std.mem.eql(u8, decl, "unconsComponents") or std.mem.eql(u8, decl, "unsnocComponents") or std.mem.eql(u8, decl, "unjoinComponents") or std.mem.eql(u8, decl, "selectComponents") or std.mem.eql(u8, decl, "indexinComponents") or std.mem.eql(u8, decl, "memberofComponents") or std.mem.eql(u8, decl, "sortComponents") or std.mem.eql(u8, decl, "deduplicateComponents") or std.mem.eql(u8, decl, "unkeepComponents") or std.mem.eql(u8, decl, "arrayShape") or std.mem.eql(u8, decl, "extractNumbers")) continue;
             if (std.mem.eql(u8, name, decl)) return &@field(implementations, decl);
         }
     }

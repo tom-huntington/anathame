@@ -289,9 +289,8 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             retain_x = false;
             continue;
         }
-        if (instruction == .unc or instruction == .uny) {
-            const function = if (instruction == .uny) instruction.uny else instruction.unc;
-            const temporary = try uncOperation(memory, function, first_argument, 0, instruction == .uny);
+        if (instruction == .unc or instruction == .unj or instruction == .uny) {
+            const temporary = try uncOperation(memory, instruction, first_argument, 0);
             result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
             first_function = false;
             retain_x = false;
@@ -535,7 +534,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .scope => |scope| scope.arity,
         .repeat => |r| if (r.second != null or (!r.fixed and r.count == null)) 2 else 1,
         .split, .partition, .table, .flip, .focus, .map_accum, .switch_fn, .scan, .fold => 2,
-        .recurse, .find, .map_fold, .map_scan, .partials, .reduce, .unc, .uny, .join, .sort_with, .each => 1,
+        .recurse, .find, .map_fold, .map_scan, .partials, .reduce, .unc, .unj, .uny, .join, .sort_with, .each => 1,
         .rows => |function| functionArity(function.*),
         .stencil => 2,
         .superposition => |p| if (p.branches[0].len == 1) functionArity(p.branches[0][0]) else null,
@@ -641,7 +640,15 @@ fn bindPattern(memory: *ReservedBumpAllocator, a: std.mem.Allocator, pattern: @i
 }
 
 /// Split the selected axis into two arguments, grouping items after the first or before the last.
-fn uncOperation(memory: *ReservedBumpAllocator, function: *const @import("parser.zig").Instruction, x: Value, dimensions: ?usize, from_end: bool) anyerror!Value {
+/// Unc and Uny squeeze the split axis out of single items; Unj keeps it.
+fn uncOperation(memory: *ReservedBumpAllocator, instruction: @import("parser.zig").Instruction, x: Value, dimensions: ?usize) anyerror!Value {
+    const function = switch (instruction) {
+        .unc => |f| f,
+        .unj => |f| f,
+        .uny => |f| f,
+        else => unreachable,
+    };
+    const from_end = instruction == .uny;
     if (functionArity(function.*) != 2) return error.WrongNumberOfArguments;
     const pair = if (x.tuple) |tuple| blk: {
         if (dimensions != null and dimensions.? != 0) return error.InvalidAxis;
@@ -655,7 +662,7 @@ fn uncOperation(memory: *ReservedBumpAllocator, function: *const @import("parser
         const count = x.shape[x.shape.len - rank - 1];
         if (count < 2) return error.WrongNumberOfArguments;
         const axis_polymorphic = @import("builtins/axis_polymorphic.zig");
-        const parts = try if (from_end) axis_polymorphic.unsnocComponents(memory.allocator(), x, rank) else axis_polymorphic.unconsComponents(memory.allocator(), x, rank);
+        const parts = try if (from_end) axis_polymorphic.unsnocComponents(memory.allocator(), x, rank) else if (instruction == .unj) axis_polymorphic.unjoinComponents(memory.allocator(), x, rank) else axis_polymorphic.unconsComponents(memory.allocator(), x, rank);
         break :blk [2]Value{ parts.tuple.?[0], parts.tuple.?[1] };
     };
     return evaluateScope(memory, &.{function.*}, pair[0], pair[1]);
@@ -703,11 +710,11 @@ fn componentOperation(memory: *ReservedBumpAllocator, c: @FieldType(@import("par
         if (x.tuple != null and c.type_shape.len != 0) return error.ExpectedArray;
         return @import("builtins/axis_polymorphic.zig").selectComponents(memory.allocator(), x, if (bound_selection) c.function.partial.argument else y, selected_dimensions);
     }
-    if (c.function.* == .unc or c.function.* == .uny) {
+    if (c.function.* == .unc or c.function.* == .unj or c.function.* == .uny) {
         if (x.tuple != null and c.type_shape.len != 0) return error.ExpectedArray;
         if (x.tuple == null and (x.shape.len < c.type_shape.len or
             !std.mem.eql(usize, x.shape[x.shape.len - c.type_shape.len ..], c.type_shape))) return error.ShapeMismatch;
-        return uncOperation(memory, if (c.function.* == .uny) c.function.uny else c.function.unc, x, selected_dimensions, c.function.* == .uny);
+        return uncOperation(memory, c.function.*, x, selected_dimensions);
     }
     if (x.tuple != null) return error.ExpectedArray;
     if (x.shape.len < c.type_shape.len or
