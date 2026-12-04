@@ -1,0 +1,11 @@
+solve =w\\ barcode -> length iota inc Find (couple^inf reshape.fill^barcode,@? transpose Each.vec (Filter not_eq,@? all_equal ) all )
+part1 =\ lines Each solve sum
+part2 =\ Filter not_eq,@\n solve
+\ part1∗part2
+
+# std imports
+# inc = add,1
+# Filter = Λ\ 𝕗 |σ keep.comp
+# all = Fold,1 and
+# lines = split,@\n
+# sum = Fold,0 add
