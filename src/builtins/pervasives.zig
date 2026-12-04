@@ -87,35 +87,85 @@ pub fn min(a: std.mem.Allocator, x: Value, y: Value) !Value {
     return arithmetic(a, x, y, .minimum);
 }
 
-fn arithmetic(a: std.mem.Allocator, x: Value, y: Value, comptime op: enum { add, multiply, subtract, divide, modulo, equal, not_equal, less, greater, less_eq, greater_eq, maximum, minimum, boolean_and, boolean_or }) !Value {
+const ArithmeticOp = enum { add, multiply, subtract, divide, modulo, equal, not_equal, less, greater, less_eq, greater_eq, maximum, minimum, boolean_and, boolean_or };
+
+/// Numpy-style broadcasting: shapes align on trailing axes, missing leading
+/// axes repeat, and a length-1 axis stretches to match the other argument.
+fn arithmetic(a: std.mem.Allocator, x: Value, y: Value, comptime op: ArithmeticOp) !Value {
     if (x.tuple != null or y.tuple != null) return error.InvalidInput;
-    const n = @min(x.shape.len, y.shape.len);
-    // Lower-rank arguments repeat over leading axes, matching trailing axes.
-    if (!std.mem.eql(usize, x.shape[x.shape.len - n ..], y.shape[y.shape.len - n ..])) return @import("../runtime.zig").shapeMismatch(@src().fn_name, &.{ x, y });
-    const big = if (x.shape.len >= y.shape.len) x else y;
-    const data = try a.alloc(f64, big.data.len);
-    for (data, 0..) |*d, i| {
-        const xi = i % x.data.len;
-        const yi = i % y.data.len;
-        d.* = switch (op) {
-            .boolean_and => @floatFromInt(@intFromBool(x.data[xi] != 0) & @intFromBool(y.data[yi] != 0)),
-            .boolean_or => @floatFromInt(@intFromBool(x.data[xi] != 0) | @intFromBool(y.data[yi] != 0)),
-            .add => x.data[xi] + y.data[yi],
-            .multiply => x.data[xi] * y.data[yi],
-            .maximum => @max(x.data[xi], y.data[yi]),
-            .minimum => @min(x.data[xi], y.data[yi]),
-            .subtract => x.data[xi] - y.data[yi],
-            .divide => x.data[xi] / y.data[yi],
-            .modulo => if (y.data[yi] == 0) std.math.nan(f64) else @mod(x.data[xi], y.data[yi]),
-            .less => @floatFromInt(@intFromBool(x.data[xi] < y.data[yi])),
-            .greater => @floatFromInt(@intFromBool(x.data[xi] > y.data[yi])),
-            .less_eq => @floatFromInt(@intFromBool(x.data[xi] <= y.data[yi])),
-            .greater_eq => @floatFromInt(@intFromBool(x.data[xi] >= y.data[yi])),
-            .equal => @floatFromInt(@intFromBool(x.data[xi] == y.data[yi])),
-            .not_equal => @floatFromInt(@intFromBool(x.data[xi] != y.data[yi])),
-        };
+    const rank = @max(x.shape.len, y.shape.len);
+    const shape = try a.alloc(usize, rank);
+    errdefer a.free(shape);
+    // Element strides into each argument; zero along broadcast axes.
+    const strides = try a.alloc(usize, 2 * rank);
+    defer a.free(strides);
+    const x_strides = strides[0..rank];
+    const y_strides = strides[rank..];
+    var x_stride: usize = 1;
+    var y_stride: usize = 1;
+    var k = rank;
+    while (k > 0) {
+        k -= 1;
+        const xd = trailingDim(x.shape, rank, k);
+        const yd = trailingDim(y.shape, rank, k);
+        shape[k] = if (xd == yd or yd == 1) xd else if (xd == 1) yd else return @import("../runtime.zig").shapeMismatch(@src().fn_name, &.{ x, y });
+        x_strides[k] = if (xd == 1) 0 else x_stride;
+        y_strides[k] = if (yd == 1) 0 else y_stride;
+        x_stride *= xd;
+        y_stride *= yd;
     }
-    return .{ .data = data, .shape = try a.dupe(usize, big.shape) };
+    var count: usize = 1;
+    for (shape) |d| count *= d;
+    const data = try a.alloc(f64, count);
+    errdefer a.free(data);
+    if (count == 0) return .{ .data = data, .shape = shape };
+    const index = try a.alloc(usize, rank);
+    defer a.free(index);
+    @memset(index, 0);
+    var xi: usize = 0;
+    var yi: usize = 0;
+    for (data) |*d| {
+        d.* = scalar(op, x.data[xi], y.data[yi]);
+        // Advance the multi-index like an odometer, last axis fastest.
+        var j = rank;
+        while (j > 0) {
+            j -= 1;
+            index[j] += 1;
+            xi += x_strides[j];
+            yi += y_strides[j];
+            if (index[j] < shape[j]) break;
+            index[j] = 0;
+            xi -= x_strides[j] * shape[j];
+            yi -= y_strides[j] * shape[j];
+        }
+    }
+    return .{ .data = data, .shape = shape };
+}
+
+/// The length of axis `k` of a shape right-aligned to `rank` axes; missing axes are 1.
+fn trailingDim(shape: []const usize, rank: usize, k: usize) usize {
+    const offset = rank - shape.len;
+    return if (k < offset) 1 else shape[k - offset];
+}
+
+inline fn scalar(comptime op: ArithmeticOp, x: f64, y: f64) f64 {
+    return switch (op) {
+        .boolean_and => @floatFromInt(@intFromBool(x != 0) & @intFromBool(y != 0)),
+        .boolean_or => @floatFromInt(@intFromBool(x != 0) | @intFromBool(y != 0)),
+        .add => x + y,
+        .multiply => x * y,
+        .maximum => @max(x, y),
+        .minimum => @min(x, y),
+        .subtract => x - y,
+        .divide => x / y,
+        .modulo => if (y == 0) std.math.nan(f64) else @mod(x, y),
+        .less => @floatFromInt(@intFromBool(x < y)),
+        .greater => @floatFromInt(@intFromBool(x > y)),
+        .less_eq => @floatFromInt(@intFromBool(x <= y)),
+        .greater_eq => @floatFromInt(@intFromBool(x >= y)),
+        .equal => @floatFromInt(@intFromBool(x == y)),
+        .not_equal => @floatFromInt(@intFromBool(x != y)),
+    };
 }
 
 pub fn less(a: std.mem.Allocator, x: Value, y: Value) !Value {

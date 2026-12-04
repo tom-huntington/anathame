@@ -102,6 +102,7 @@ Supported types are f64 values, multidimensional f64 arrays, and tuples.
 Strings are f64 code points. `log.str`, `Log.str` will print them as strings.
 Anathame will eventually support all of uiua's builtins. Uiua's range is renamed iota.
 Unlike Uiua and BQN which are leading axis, Anathame is trailing axis.
+Dyadic pervasives broadcast like numpy: shapes align on trailing axes and length-1 axes stretch to match.
 Explicit axis selection is done with `.component` syntax.
 `.rows`/`.vec`, `.mat`/`.grids` we eventually want to support complex numbers and quaternions.
 `.blocks` is a component of rank N-1 (vector of blocks). `.cells` is a compoent of rank N-2 (matrix of cells)
