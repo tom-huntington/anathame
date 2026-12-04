@@ -448,6 +448,15 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             retain_x = false;
             continue;
         }
+        if (instruction == .reshape_fill) {
+            const fill = try evaluateScope(memory, &.{instruction.reshape_fill.*}, first_argument, second_argument);
+            if (fill.tuple != null or fill.shape.len != 0 or fill.data.len != 1) return error.InvalidInput;
+            const temporary = try @import("builtins/axis_monomorphic.zig").reshapeFill(memory.allocator(), first_argument, second_argument, fill.data[0]);
+            result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
+            first_function = false;
+            retain_x = false;
+            continue;
+        }
         if (instruction == .applied or instruction == .tuples) {
             const temporary = if (instruction == .applied)
                 try evaluateScope(memory, &.{instruction.applied.function.*}, first_argument, instruction.applied.argument)
@@ -526,7 +535,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
     return switch (instruction) {
         .component => |c| functionArity(c.function.*),
         .primitive => |name| @import("primitives.zig").arity(name),
-        .pad, .each_fill => 2,
+        .pad, .reshape_fill, .each_fill => 2,
         .partial, .applied, .dynamic_applied => 1,
         .log, .logshape => |f| functionArity(f.*),
         .under => |u| functionArity(u.function.*),

@@ -10,6 +10,7 @@ pub const Instruction = union(enum) {
     dynamic_applied: struct { function: *const Instruction, argument: *const Instruction },
     primitive: []const u8,
     pad: *const Instruction,
+    reshape_fill: *const Instruction,
     partition: *const Instruction,
     split: *const Instruction,
     sort_with: *const Instruction,
@@ -497,16 +498,23 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             const selected_component = if (previous.* == .component) previous.component else null;
             if (selected_component) |c| previous.* = c.function.*;
             const name = if (previous.* == .primitive) previous.primitive else "";
-            if (previous.* != .primitive and previous.* != .scope and previous.* != .pad) return error.ExpectedFunction;
+            if (previous.* != .primitive and previous.* != .scope and previous.* != .pad and previous.* != .reshape_fill) return error.ExpectedFunction;
             if (previous.* == .scope and previous.scope.arity != 2) return error.WrongNumberOfArguments;
             const is_pad = std.mem.eql(u8, name, "pad");
-            if (previous.* == .primitive and !is_pad and try @import("primitives.zig").requireArity(name) != 2) return error.WrongNumberOfArguments;
+            const is_reshape_fill = std.mem.eql(u8, name, "reshape.fill");
+            if (previous.* == .primitive and !is_pad and !is_reshape_fill and try @import("primitives.zig").requireArity(name) != 2) return error.WrongNumberOfArguments;
             const argument = (try lexer.next()) orelse return error.ExpectedLiteral;
             const parsed_argument = (try valueExpression(a, lexer, argument, names, 0)) orelse return error.ExpectedLiteral;
             if (is_pad) {
                 const fill = try a.create(Instruction);
                 fill.* = parsed_argument;
                 previous.* = .{ .pad = fill };
+                continue;
+            }
+            if (is_reshape_fill) {
+                const fill = try a.create(Instruction);
+                fill.* = parsed_argument;
+                previous.* = .{ .reshape_fill = fill };
                 continue;
             }
             const function = try a.create(Instruction);
@@ -1159,7 +1167,7 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
             }
             try result.append(a, bound);
         } else {
-            if (instruction == .primitive and std.mem.eql(u8, name, "pad")) return error.WrongNumberOfArguments;
+            if (instruction == .primitive and (std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill"))) return error.WrongNumberOfArguments;
             if (instruction == .primitive or instruction == .partial) _ = try @import("primitives.zig").requireArity(name);
             try result.append(a, instruction);
         }

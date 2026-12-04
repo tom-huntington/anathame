@@ -15,7 +15,7 @@ pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "Recurse") or std.mem.eql(u8, name, "Recurse1")) return 1;
     if (std.mem.eql(u8, name, "conjugate")) return 1;
     if (std.mem.eql(u8, name, "InnerProduct")) return 2;
-    if (std.mem.eql(u8, name, "pad")) return 3;
+    if (std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill")) return 3;
     if (std.mem.eql(u8, name, "Each.fill")) return 2;
     if (std.mem.eql(u8, name, "literal_eval")) return 1;
     if (std.mem.eql(u8, name, "literal_eval.pad")) return 2;
@@ -354,7 +354,7 @@ pub const names = [_][]const u8{
     "xlsx",
 };
 pub fn known(name: []const u8) bool {
-    if (std.mem.eql(u8, name, "pad")) return true;
+    if (std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill")) return true;
     if (lookup(name) != null) return true;
     for (names) |n| {
         if (std.mem.eql(u8, n, name)) return true;
@@ -384,7 +384,7 @@ pub fn lookup(name: []const u8) ?Function {
     const axis_monomorphic = @import("builtins/axis_monomorphic.zig");
     inline for (.{ pervasives, axis_polymorphic, axis_monomorphic }) |implementations| {
         inline for (comptime std.meta.declarations(implementations)) |decl| {
-            if (comptime std.mem.eql(u8, decl, "keepComponents") or std.mem.eql(u8, decl, "unconsComponents") or std.mem.eql(u8, decl, "unsnocComponents") or std.mem.eql(u8, decl, "unjoinComponents") or std.mem.eql(u8, decl, "selectComponents") or std.mem.eql(u8, decl, "indexinComponents") or std.mem.eql(u8, decl, "memberofComponents") or std.mem.eql(u8, decl, "sortComponents") or std.mem.eql(u8, decl, "deduplicateComponents") or std.mem.eql(u8, decl, "unkeepComponents") or std.mem.eql(u8, decl, "arrayShape") or std.mem.eql(u8, decl, "extractNumbers")) continue;
+            if (comptime std.mem.eql(u8, decl, "keepComponents") or std.mem.eql(u8, decl, "unconsComponents") or std.mem.eql(u8, decl, "unsnocComponents") or std.mem.eql(u8, decl, "unjoinComponents") or std.mem.eql(u8, decl, "selectComponents") or std.mem.eql(u8, decl, "indexinComponents") or std.mem.eql(u8, decl, "memberofComponents") or std.mem.eql(u8, decl, "sortComponents") or std.mem.eql(u8, decl, "deduplicateComponents") or std.mem.eql(u8, decl, "unkeepComponents") or std.mem.eql(u8, decl, "arrayShape") or std.mem.eql(u8, decl, "extractNumbers") or std.mem.eql(u8, decl, "reshapeFill")) continue;
             if (std.mem.eql(u8, name, decl)) return &@field(implementations, decl);
         }
     }

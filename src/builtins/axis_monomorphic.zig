@@ -518,6 +518,16 @@ pub fn arrayShape(a: std.mem.Allocator, value: Value, _: Value) !Value {
 
 /// Uiua reshape without fill: scalar repetition, cyclic lists, and inferred axes.
 pub fn reshape(a: std.mem.Allocator, value: Value, dimensions: Value) !Value {
+    return reshapeWith(a, value, dimensions, null);
+}
+
+/// Uiua reshape under fill: missing elements take the fill instead of cycling, a scalar
+/// count keeps one copy followed by rows of fill, and an inferred axis rounds up.
+pub fn reshapeFill(a: std.mem.Allocator, value: Value, dimensions: Value, fill_value: f64) !Value {
+    return reshapeWith(a, value, dimensions, fill_value);
+}
+
+fn reshapeWith(a: std.mem.Allocator, value: Value, dimensions: Value, fill_value: ?f64) !Value {
     if (value.tuple != null or dimensions.tuple != null or dimensions.shape.len > 1 or dimensions.data.len >= 100) return error.InvalidInput;
     const scalar = dimensions.shape.len == 0;
     if (scalar and dimensions.data.len != 1) return error.InvalidInput;
@@ -544,10 +554,10 @@ pub fn reshape(a: std.mem.Allocator, value: Value, dimensions: Value) !Value {
         count = try std.math.mul(usize, count, value.data.len);
     } else if (inferred) |i| {
         if (count == 0) return error.InvalidInput;
-        shape[i] = value.data.len / count;
+        shape[i] = if (fill_value != null) std.math.divCeil(usize, value.data.len, count) catch unreachable else value.data.len / count;
         count = try std.math.mul(usize, count, shape[i]);
     }
-    if (count > 0 and value.data.len == 0) return @import("../runtime.zig").shapeMismatch(@src().fn_name, &.{ value, dimensions });
+    if (count > 0 and value.data.len == 0 and fill_value == null) return @import("../runtime.zig").shapeMismatch(@src().fn_name, &.{ value, dimensions });
     const source = if (scalar and dimensions.data[0] < 0) try reverseReshapeRows(a, value) else value;
     const data = try a.alloc(f64, count);
     for (data, 0..) |*item, i| {
@@ -566,7 +576,8 @@ pub fn reshape(a: std.mem.Allocator, value: Value, dimensions: Value) !Value {
                 stride *= dim;
             }
         }
-        item.* = source.data[index % source.data.len];
+        // Under fill the data appears once (a scalar count keeps one copy) and the rest is fill.
+        item.* = if (fill_value) |f| (if (index < source.data.len) source.data[index] else f) else source.data[index % source.data.len];
     }
     return .{ .data = data, .shape = shape };
 }
