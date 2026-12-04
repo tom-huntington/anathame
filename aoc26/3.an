@@ -2,6 +2,6 @@
 
 # std imports
 # lines = split,@\n
-# combinations = λ 𝕩 |> Tuples.comp,𝕪 less
+# combinations = \λ Tuples.comp,𝕪 less
 # sum = Fold,0 add
 # half = div,2

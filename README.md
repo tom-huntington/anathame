@@ -59,7 +59,7 @@ binds the second argument of the dyadic function the HOF makes, which a placehol
 ```
 Twice =Lambda\ _f _f
 BothThen =Lambda\ _f |phi _g couple
-Scale = Lambda lambda _x |> _f mul,_y
+Scale = Lambda \lambda _f mul,_y
 \ Twice add,1 Scale,3 sq
 ```
 The standard library HOFs `Filter` (`Lambda\ _f |sig keep.comp`), `Pairwise` (`Lambda Stencil,2 _f`)
@@ -83,9 +83,12 @@ A dyadic scope with one parameter is curried, `\\ a -> ...`: the body is a monad
 applied to the second argument, and needs no `\` after `->`: `\\ trees -> keep,trees sum`.
 
 `lambda` (formatted `λ`) starts a placeholder lambda that runs to the end of the current scope, like `\`.
-`_x` (`𝕩`) is its first argument. A value body is monadic, or dyadic when it uses `_y` (`𝕪`):
-`lambda _x _y |> couple`. A function body is curried into a dyadic function, applied to the second
-argument, which the body may also name `_y`: `lambda \ add,_x mul,_y`. Placeholder lambdas do not nest.
+Its placeholders are `_x` (`𝕩`), the first argument, and `_y` (`𝕪`), the second. Its head says what the body is:
+- `lambda` takes a value expression of `_x` and is monadic: `lambda _x+1`.
+- `lambda lambda` takes a value expression of `_x` and `_y` and is dyadic: `lambda lambda _x _y |> couple`.
+- `lambda\` takes a monadic function of `_x` (a primitive, HOF or combinator expression), applied to the second argument: `lambda\ add,_x mul,2`.
+- `\lambda` takes a monadic function of `_y`, applied to the first argument: `combinations = \lambda Tuples.comp,_y less`, so `combinations,3` gives the 3-combinations.
+`lambda\` and `\lambda` are written without a space. Placeholder lambdas do not nest.
 A `_` after a name or number is a strand separator, so strand placeholders as `_x__y` (formatted `𝕩_𝕪`).
 `arg1 arg2 |> ...`  is call syntax for tacit expressions.
 `:>` provides default arguments to tacit main function `arg1 arg2 :> ...`

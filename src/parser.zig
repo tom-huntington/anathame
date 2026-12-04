@@ -73,7 +73,7 @@ pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
     .{ "Filter", "Lambda\\ _f |sig keep.comp" },
     .{ "Pairwise", "Lambda Stencil,2 _f" },
     .{ "Sort.by", "Lambda\\ _f rise |sig select" },
-    .{ "combinations", "lambda _x |> Tuples.comp,_y less" },
+    .{ "combinations", "\\lambda Tuples.comp,_y less" },
     .{ "all", "Fold,1 and" },
     .{ "any", "Fold,0 or" },
     .{ "sum", "Fold,0 add" },
@@ -370,8 +370,8 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         }
         const monadic = std.mem.eql(u8, token, "(") or std.mem.eql(u8, token, "\\");
         const dyadic = std.mem.eql(u8, token, "{") or std.mem.eql(u8, token, "\\\\");
-        // `lambda` is `\ _x ->`, or `\\ _x, _y ->` when the body uses `_y`.
-        const placeholder_lambda = isKeyword(token, "lambda");
+        const placeholder_form = try placeholderLambdaForm(lexer, token);
+        const placeholder_lambda = placeholder_form != null;
         if (monadic or dyadic or placeholder_lambda) {
             const function_start = lexer.offset - token.len;
             const is_implicit = placeholder_lambda or token[0] == '\\';
@@ -379,16 +379,12 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             var local_names = try names.clone(a);
             defer local_names.deinit(a);
             const parameters_start = lexer.offset;
-            const uses_y = placeholder_lambda and try placeholderLambdaUsesY(lexer.*);
-            const parameters = if (placeholder_lambda) try placeholderParameters(a, uses_y, &local_names) else try lambdaParameters(a, lexer, &local_names);
+            const parameters = if (placeholder_form) |form| try placeholderParameters(a, form, lexer.*, &local_names) else try lambdaParameters(a, lexer, &local_names);
             const parameters_end = lexer.offset;
-            var body_lookahead = lexer.*;
-            const body_token = (try body_lookahead.next()) orelse return error.InvalidSyntax;
-            const explicit_body = std.mem.eql(u8, body_token, "(") or std.mem.eql(u8, body_token, "{") or
-                std.mem.eql(u8, body_token, "\\") or std.mem.eql(u8, body_token, "\\\\");
             // A dyadic scope with one parameter is curried: its body is a monadic function
             // applied to the second argument, so `\\ a -> f g` needs no `\` after `->`.
-            const curried = !placeholder_lambda and dyadic and parameters.len == 1;
+            // `lambda\` is `\\ _x ->`; `\lambda` is the same with `_y` and its arguments flipped.
+            const curried = if (placeholder_form) |form| form == .curry_x or form == .curry_y else dyadic and parameters.len == 1;
             var body = try sequence(a, lexer, end, is_implicit, false, &local_names);
             if (body.len == 0) return error.InvalidSyntax;
             if (curried) {
@@ -402,32 +398,22 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 if (parameters.len != 0) return error.InvalidSyntax;
                 body = try insertPrefixCombinator(a, body, kind);
             };
-            // Other parameterized bodies are value expressions; a placeholder lambda may instead declare a function scope.
-            if (parameters.len != 0 and !curried and !(placeholder_lambda and explicit_body)) {
+            // Other parameterized bodies are value expressions.
+            if (parameters.len != 0 and !curried) {
                 for (body) |instruction| if (!isValue(instruction)) {
-                    std.debug.print("The body of a lambda taking all its arguments as parameters is a value expression; a dyadic scope with one parameter, `\\\\ a -> ...`, has a function body.\n", .{});
+                    if (placeholder_lambda) {
+                        std.debug.print("The body of `lambda` or `lambda lambda` is a value expression; a monadic function body is written `lambda\\ ...` (applied to the second argument) or `\\lambda ...` (applied to the first).\n", .{});
+                    } else std.debug.print("The body of a lambda taking all its arguments as parameters is a value expression; a dyadic scope with one parameter, `\\\\ a -> ...`, has a function body.\n", .{});
                     return error.ExpectedLiteral;
                 };
             }
             if (parameters.len == 0) {
                 for (body) |instruction| if (instruction == .literal) return error.ExpectedFunction;
             }
-            if (placeholder_lambda and explicit_body and (body.len != 1 or @import("runtime.zig").functionArity(body[0]) != 1)) {
-                std.debug.print("A lambda whose body is a function needs a monadic function body, such as `lambda \\ add,_x`.\n", .{});
-                return error.WrongNumberOfArguments;
-            }
-            // With `_y` the curried function body is applied to `_y` explicitly: `_y |> body`.
-            if (placeholder_lambda and explicit_body and uses_y) {
-                body = try a.dupe(Instruction, &.{.{ .expression = .{
-                    .arguments = try a.dupe(Instruction, &.{.{ .variable = "_y" }}),
-                    .body = body,
-                } }});
-            }
-            var arity: usize = if (monadic or (placeholder_lambda and !uses_y)) 1 else 2;
+            var arity: usize = if (monadic or placeholder_form == .value_x) 1 else 2;
             // A lambda returning a unary function consumes its remaining argument.
             // Keep the nested scope so its parameters and outer captures stay intact.
-            const returns_function = curried or (placeholder_lambda and body.len == 1 and
-                !isValue(body[0]) and @import("runtime.zig").functionArity(body[0]) == 1);
+            const returns_function = curried;
             if (returns_function) arity = 2;
             if (parameters.len != 0 and parameters.len != arity and !returns_function) {
                 std.debug.print("Wrong number of arguments in function '{s}': expected {d}, actual {d}.\nArguments (parameter patterns): {s}\nFunction: {s}\n", .{
@@ -440,7 +426,12 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 return error.WrongNumberOfArguments;
             }
             try validateCombinatorArity(body, if (returns_function) 1 else arity);
-            const scope: Instruction = .{ .scope = .{ .parameters = parameters, .arity = arity, .instructions = body } };
+            var scope: Instruction = .{ .scope = .{ .parameters = parameters, .arity = arity, .instructions = body } };
+            if (placeholder_form == .curry_y) {
+                const function = try a.create(Instruction);
+                function.* = scope;
+                scope = .{ .flip = function };
+            }
             if (monadic_combinator) {
                 // `w\ f` is monadic: its scope declares the arity of f.
                 const kind = prefix_combinator.?;
@@ -1510,11 +1501,46 @@ fn patternAtom(a: std.mem.Allocator, lexer: *Lexer, names: *std.StringHashMapUnm
     return if (rest) .{ .rest = token } else .{ .name = token };
 }
 
+const PlaceholderForm = enum {
+    /// `lambda ...`: a value expression of `_x`, monadic.
+    value_x,
+    /// `lambda lambda ...`: a value expression of `_x` and `_y`, dyadic.
+    value_xy,
+    /// `lambda\ ...`: a monadic function of `_x`, applied to the second argument.
+    curry_x,
+    /// `\lambda ...`: a monadic function of `_y`, applied to the first argument.
+    curry_y,
+};
+
+// Recognize the head of a placeholder lambda at `token` and consume the rest of it.
+// `lambda\` and `\lambda` are written without a space.
+fn placeholderLambdaForm(lexer: *Lexer, token: []const u8) !?PlaceholderForm {
+    if (!std.mem.eql(u8, token, "\\") and !isKeyword(token, "lambda")) return null;
+    var look = lexer.*;
+    const next = (try look.next()) orelse return if (isKeyword(token, "lambda")) .value_x else null;
+    const adjacent = look.offset - next.len == lexer.offset;
+    if (std.mem.eql(u8, token, "\\")) {
+        if (!adjacent or !isKeyword(next, "lambda")) return null;
+        lexer.* = look;
+        return .curry_y;
+    }
+    if (!isKeyword(token, "lambda")) return null;
+    if (isKeyword(next, "lambda")) {
+        lexer.* = look;
+        return .value_xy;
+    }
+    if (adjacent and std.mem.eql(u8, next, "\\")) {
+        lexer.* = look;
+        return .curry_x;
+    }
+    return .value_x;
+}
+
+// Bind the placeholders of `form` in both spellings to variables that users cannot name.
 // A placeholder lambda's body runs to the end of the enclosing scope.
-fn placeholderLambdaUsesY(lexer: Lexer) !bool {
+fn placeholderParameters(a: std.mem.Allocator, form: PlaceholderForm, lexer: Lexer, names: *std.StringHashMapUnmanaged(Instruction)) ![]const Pattern {
     var look = lexer;
     var depth: usize = 0;
-    var uses_y = false;
     while (try look.next()) |token| {
         if (std.mem.eql(u8, token, "(") or std.mem.eql(u8, token, "{") or std.mem.eql(u8, token, "[")) depth += 1;
         if (std.mem.eql(u8, token, ")") or std.mem.eql(u8, token, "}") or std.mem.eql(u8, token, "]")) {
@@ -1525,14 +1551,21 @@ fn placeholderLambdaUsesY(lexer: Lexer) !bool {
             std.debug.print("Placeholder lambdas cannot be nested: use `->` for the inner lambda.\n", .{});
             return error.NestedLambda;
         }
-        uses_y = uses_y or isKeyword(token, "_y");
+        const unbound: ?[]const u8 = switch (form) {
+            .value_x, .curry_x => "_y",
+            .curry_y => "_x",
+            .value_xy => null,
+        };
+        if (unbound != null and isKeyword(token, unbound.?)) {
+            std.debug.print("`{s}` is not bound here: `lambda` and `lambda\\` use `_x`, `\\lambda` uses `_y`, and `lambda lambda` uses both.\n", .{token});
+            return error.InvalidSyntax;
+        }
     }
-    return uses_y;
-}
-
-// Bind `_x` (and `_y`) in both spellings to variables that users cannot name.
-fn placeholderParameters(a: std.mem.Allocator, uses_y: bool, names: *std.StringHashMapUnmanaged(Instruction)) ![]const Pattern {
-    const placeholders: []const []const u8 = if (uses_y) &.{ "_x", "_y" } else &.{"_x"};
+    const placeholders: []const []const u8 = switch (form) {
+        .value_x, .curry_x => &.{"_x"},
+        .value_xy => &.{ "_x", "_y" },
+        .curry_y => &.{"_y"},
+    };
     const parameters = try a.alloc(Pattern, placeholders.len);
     for (placeholders, parameters) |placeholder, *parameter| {
         parameter.* = .{ .name = placeholder };
