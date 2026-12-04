@@ -204,7 +204,7 @@ fn runOnce(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, optio
     for ([_]?Input{ options.x, options.y }) |input| if (input) |i| try values.append(a, switch (i) {
         .literal => |literal| literal,
         // File contents become a string literal argument, without the final newline.
-        .path => |path| try std.fmt.allocPrint(a, "\"{f}\"", .{std.zig.fmtString(stripFinalNewline(try cwd.readFileAlloc(io, path, a, .unlimited)))}),
+        .path => |path| try std.fmt.allocPrint(a, "\"{f}\"", .{std.zig.fmtString(stripFinalNewline(try readInputFile(a, io, path)))}),
     });
     const input = if (values.items.len == 0) null else try std.mem.join(a, "; ", values.items);
     const result = runtime.evaluate(memory, code, input) catch |err| {
@@ -216,11 +216,21 @@ fn runOnce(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, optio
     try writeOutput(memory, io, result, "");
 }
 
-/// Removes one trailing `\n` or `\r\n`.
+/// Reads an `@path` input file, refusing one with a carriage return: a CRLF file
+/// would leave a `\r` at the end of every line that `lines` splits off.
+fn readInputFile(a: std.mem.Allocator, io: std.Io, path: []const u8) ![]const u8 {
+    const text = try std.Io.Dir.cwd().readFileAlloc(io, path, a, .unlimited);
+    if (std.mem.indexOfScalar(u8, text, '\r')) |offset| {
+        const line = 1 + std.mem.count(u8, text[0..offset], "\n");
+        std.debug.print("{s}:{d}: input file contains a carriage return (\\r); convert it to LF line endings\n", .{ path, line });
+        std.process.exit(1);
+    }
+    return text;
+}
+
+/// Removes one trailing `\n`.
 fn stripFinalNewline(text: []const u8) []const u8 {
-    if (!std.mem.endsWith(u8, text, "\n")) return text;
-    const without = text[0 .. text.len - 1];
-    return if (std.mem.endsWith(u8, without, "\r")) without[0 .. without.len - 1] else without;
+    return if (std.mem.endsWith(u8, text, "\n")) text[0 .. text.len - 1] else text;
 }
 
 /// Rewrites ASCII combinator names in `path` to Unicode. Returns whether the file changed.
