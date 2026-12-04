@@ -9,28 +9,28 @@ Which combinator is specified infix `|comb`
 a |comb1 b c |comb2 d = comb2(comb1(a b c) d)
 ```
 
-The diagrams at https://www.uiua.org/docs/combinators are most helpful. `|b` and `|b₁` are implicit. Combinators are written with ASCII names, e.g. `|sig`, `|phi1`, `|chi`, or their Unicode spellings `|σ`, `|φ₁`, `|χ`.
+The diagrams at https://www.uiua.org/docs/combinators are most helpful. `|b` and `|b₁` are implicit. Combinators are written with ASCII names, e.g. `|sig`, `|phi1`, `|chi`, or their Unicode spellings `|σ`, `|φ₁`, `|χ`. The single-letter combinators are spelt with Mathematical Script letters: `|𝒷` `|𝓈` `|𝒹` `|𝒹₂` `|𝓃` `|𝓍` `𝓌` `𝒸`.
 `anathame fmt <file>...` rewrites ASCII names to Unicode (also `lambda` `Lambda` `_x` `_y` `_f` `_g` to `λ` `Λ` `𝕩` `𝕪` `𝕗` `𝕘`); `run` does this before running, and `watch` on each change. It also lists the standard library definitions a file uses, such as `differences = Stencil,2 Flip sub`, in an `# std imports` comment at the end of the file.
 The 3-function combinators check the first function's arity: `|d2`/`|x` take a monadic one, `|chi`/`|phi1` a dyadic one.
 
 | Arity pattern | Combinator  | Definition |
 | :--- | :---: | :--- |
-| 11.1 | b | b(f,g) = x -> g(f(x))    |
+| 11.1 | b, 𝒷 | b(f,g) = x -> g(f(x))    |
 | 21.2   | b₁ | b₁(f,g) = x y -> g(f(x, y)) |
-| 12.1 | s | s(f,g) = x -> g(f(x), x) |
+| 12.1 | s, 𝓈 | s(f,g) = x -> g(f(x), x) |
 | 12.1 | sig, σ | σ(f,g) = x -> g(x, f(x)) |
-| 12.2 | d | d(f,g) = x y -> g(x, f(y)) |
+| 12.2 | d, 𝒹 | d(f,g) = x y -> g(x, f(y)) |
 | 12.2 | delta, δ | δ(f,g) = x y -> g(f(x), y) |
 | 12.2 | psi, ψ |  ψ(f,g) = x y -> g(f(x), f(y)) |
 | 112.1 | phi, φ | φ(f,g,h) = x -> h(f(x),g(x)) |
-| 112.2 | d2, d₂ |  d₂(f,g,h) = x y -> h(f(x),g(y)) |
-| 22.2 | n | n(f,g) = x y -> g(x,f(x,y)) |
+| 112.2 | d2, 𝒹₂ |  d₂(f,g,h) = x y -> h(f(x),g(y)) |
+| 22.2 | n, 𝓃 | n(f,g) = x y -> g(x,f(x,y)) |
 | 22.2 | nu, ν | ν(f,g) = x y -> g(f(x,y),y) |
-| 122.2 | x | x(f,g,h) = x y -> h(f(x),g(x,y))  | 
+| 122.2 | x, 𝓍 | x(f,g,h) = x y -> h(f(x),g(x,y))  | 
 | 212.2 | chi, χ | χ(f,g,h) = x y -> h(f(x,y),g(y)) |
 | 222.2 | phi1, φ₁ |  φ₁(f,g,h) = x y -> h(f(x,y),g(x,y)) |
-| 2.1 | w | w(f) = x -> f(x, x) |
-| 2.2 | c | c(f) = x y -> f(y, x) |
+| 2.1 | w, 𝓌 | w(f) = x -> f(x, x) |
+| 2.2 | c, 𝒸 | c(f) = x y -> f(y, x) |
 
 Combinators can also be written prefix: `comb(a b c)` is `(a |comb b c)` and `comb{a b c}` is `{a |comb b c}`.
 The monadic combinators `w` and `c` take one dyadic function and are only written prefix,

@@ -1,5 +1,5 @@
 # janMakoso, Andreas
-\ ints counts Unc d{fall select} take,3⋆-3 product
+\ ints counts Unc 𝒹{fall select} take,3⋆-3 product
 
 # std imports
 # counts = \ sort unkeep

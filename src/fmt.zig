@@ -7,10 +7,18 @@ pub const unicode_names = [_]struct { ascii: []const u8, unicode: []const u8 }{
     .{ .ascii = "delta", .unicode = "δ" },
     .{ .ascii = "psi", .unicode = "ψ" },
     .{ .ascii = "phi", .unicode = "φ" },
-    .{ .ascii = "d2", .unicode = "d₂" },
+    .{ .ascii = "d2", .unicode = "𝒹₂" },
     .{ .ascii = "nu", .unicode = "ν" },
     .{ .ascii = "chi", .unicode = "χ" },
     .{ .ascii = "phi1", .unicode = "φ₁" },
+    // The single-letter combinators are spelt with Mathematical Script letters.
+    .{ .ascii = "b", .unicode = "𝒷" },
+    .{ .ascii = "s", .unicode = "𝓈" },
+    .{ .ascii = "d", .unicode = "𝒹" },
+    .{ .ascii = "n", .unicode = "𝓃" },
+    .{ .ascii = "x", .unicode = "𝓍" },
+    .{ .ascii = "w", .unicode = "𝓌" },
+    .{ .ascii = "c", .unicode = "𝒸" },
 };
 
 /// Lambda keywords and placeholders and their Unicode spellings.
@@ -89,6 +97,19 @@ pub fn format(a: std.mem.Allocator, source: []const u8) ![]u8 {
     return out.toOwnedSlice(a);
 }
 
+fn isMonadic(name: []const u8) bool {
+    const ascii = asciiName(name);
+    return std.mem.eql(u8, ascii, "w") or std.mem.eql(u8, ascii, "c");
+}
+
+/// Returns the lambda keyword ending a token like `wlambda` or `𝓌λ`, or "".
+fn monadicLambdaSuffix(token: []const u8) []const u8 {
+    for ([_][]const u8{ "lambda", "λ" }) |keyword| {
+        if (std.mem.endsWith(u8, token, keyword) and isMonadic(token[0 .. token.len - keyword.len])) return keyword;
+    }
+    return "";
+}
+
 fn formatCode(a: std.mem.Allocator, source: []const u8) ![]u8 {
     var out: std.ArrayList(u8) = .empty;
     var lexer: Lexer = .{ .source = source };
@@ -106,13 +127,18 @@ fn formatCode(a: std.mem.Allocator, source: []const u8) ![]u8 {
             continue;
         }
         const is_infix = token.len > 1 and token[0] == '|';
-        const name = if (is_infix) token[1..] else token;
-        const is_prefix = !is_infix and lexer.offset < source.len and (source[lexer.offset] == '(' or source[lexer.offset] == '{');
+        // The monadic combinators also lex together with a following lambda keyword: `wlambda\`.
+        const lambda_suffix = monadicLambdaSuffix(token);
+        const name = if (is_infix) token[1..] else token[0 .. token.len - lambda_suffix.len];
+        const rest = source[lexer.offset..];
+        const is_prefix = !is_infix and (lambda_suffix.len > 0 or std.mem.startsWith(u8, rest, "(") or std.mem.startsWith(u8, rest, "{") or
+            (isMonadic(name) and std.mem.startsWith(u8, rest, "\\\\")));
         if (!is_infix and !is_prefix) continue;
         const replacement = unicodeName(name) orelse continue;
-        const name_start = start + token.len - name.len;
+        const name_start = start + token.len - lambda_suffix.len - name.len;
         try out.appendSlice(a, source[copied..name_start]);
         try out.appendSlice(a, replacement);
+        if (lambda_suffix.len > 0) try out.appendSlice(a, "λ");
         copied = start + token.len;
     }
     try out.appendSlice(a, source[copied..]);
@@ -123,9 +149,10 @@ test format {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try std.testing.expectEqualStrings("a |σ b |φ₁ c d |d₂ e", try format(a, "a |sig b |phi1 c d |d2 e"));
+    try std.testing.expectEqualStrings("a |σ b |φ₁ c d |𝒹₂ e", try format(a, "a |sig b |phi1 c d |d2 e"));
     try std.testing.expectEqualStrings("\\ φ(take,2 drop,2 mul)", try format(a, "\\ phi(take,2 drop,2 mul)"));
-    try std.testing.expectEqualStrings("χ{ sub not couple } |b |n", try format(a, "chi{ sub not couple } |b |n"));
+    try std.testing.expectEqualStrings("χ{ sub not couple } |𝒷 |𝓃", try format(a, "chi{ sub not couple } |b |n"));
+    try std.testing.expectEqualStrings("𝓌\\\\ couple 𝒸{sub} 𝓌λ\\ add,𝕩 \\ x", try format(a, "w\\\\ couple c{sub} wlambda\\ add,_x \\ x"));
     try std.testing.expectEqualStrings("\"|sig\" phi ~> |ν", try format(a, "\"|sig\" phi ~> |nu"));
     try std.testing.expectEqualStrings("a |σ b", try format(a, "a |σ b"));
 }
