@@ -470,9 +470,23 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             // `f^v` binds the first argument: x -> f(v, x).
             const previous = if (result.items.len == 0) return error.ExpectedFunction else &result.items[result.items.len - 1];
             if (isValue(previous.*) or previous.* == .combinator or previous.* == .alternative) return error.ExpectedFunction;
-            if (@import("runtime.zig").functionArity(previous.*) != 2) return error.WrongNumberOfArguments;
+            // `^` arguments fill from the start and `,` arguments from the end:
+            // `pad^a,f` is x -> pad(a, x, f), the same as `pad,f^a`.
+            const filled_name: ?[]const u8 = if (previous.* == .primitive and (std.mem.eql(u8, previous.primitive, "pad") or std.mem.eql(u8, previous.primitive, "reshape.fill"))) previous.primitive else null;
+            if (filled_name == null and @import("runtime.zig").functionArity(previous.*) != 2) return error.WrongNumberOfArguments;
             const argument = (try lexer.next()) orelse return error.ExpectedLiteral;
             const parsed_argument = (try valueExpression(a, lexer, argument, names, 0)) orelse return error.ExpectedLiteral;
+            if (filled_name) |name| {
+                const separator = try lexer.next();
+                if (separator == null or !std.mem.eql(u8, separator.?, ",")) {
+                    std.debug.print("`{s}^v` binds its first argument; its fill, the last, must follow: `{s}^v,fill`.\n", .{ name, name });
+                    return error.WrongNumberOfArguments;
+                }
+                const fill_token = (try lexer.next()) orelse return error.ExpectedLiteral;
+                const fill = try a.create(Instruction);
+                fill.* = (try valueExpression(a, lexer, fill_token, names, 0)) orelse return error.ExpectedLiteral;
+                previous.* = if (std.mem.eql(u8, name, "pad")) .{ .pad = fill } else .{ .reshape_fill = fill };
+            }
             const function = try a.create(Instruction);
             function.* = previous.*;
             const flipped = try a.create(Instruction);
