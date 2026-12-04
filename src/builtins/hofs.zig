@@ -678,11 +678,13 @@ pub fn tuples(memory: *ReservedBumpAllocator, x: Value, y: Value, t: @FieldType(
         }
         return .{ .data = try a.dupe(f64, &.{@round(combinations)}) };
     }
-    if (!scalar and k != 2) return error.WrongNumberOfArguments;
+    // `Tuples` couples the selected rows, which generalizes to stacking any number of them.
+    const stacks = isStacking(t);
+    if (!scalar and k != 2 and !stacks) return error.WrongNumberOfArguments;
     const indices = try a.alloc(usize, k);
     var data: std.ArrayList(f64) = .empty;
     var count: usize = 0;
-    var output_shape: ?[]const usize = null;
+    var output_shape: ?[]const usize = if (!scalar and stacks) try std.mem.concat(a, usize, &.{ &.{k}, x.shape[1..] }) else null;
     try tupleSelections(memory, x, t, n, indices, 0, &data, &count, &output_shape);
     if (scalar) return .{ .data = try a.dupe(f64, &.{@floatFromInt(count)}) };
     if (output_shape == null) {
@@ -698,6 +700,10 @@ pub fn tuples(memory: *ReservedBumpAllocator, x: Value, y: Value, t: @FieldType(
     return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{count}, output_shape.? }) };
 }
 
+fn isStacking(t: @FieldType(@import("../parser.zig").Instruction, "tuples")) bool {
+    return t.function.* == .primitive and std.mem.eql(u8, t.function.primitive, "couple");
+}
+
 fn tupleSelections(memory: *ReservedBumpAllocator, x: Value, t: @FieldType(@import("../parser.zig").Instruction, "tuples"), n: usize, indices: []usize, depth: usize, data: *std.ArrayList(f64), count: *usize, output_shape: *?[]const usize) anyerror!void {
     const a = memory.allocator();
     if (depth == indices.len) {
@@ -705,6 +711,10 @@ fn tupleSelections(memory: *ReservedBumpAllocator, x: Value, t: @FieldType(@impo
         if (x.shape.len != 0) {
             var width: usize = 1;
             for (x.shape[1..]) |dim| width = try std.math.mul(usize, width, dim);
+            if (isStacking(t)) {
+                for (indices) |index| try data.appendSlice(a, x.data[index * width ..][0..width]);
+                return;
+            }
             const checkpoint = memory.checkpoint();
             const first: Value = .{ .data = x.data[indices[0] * width ..][0..width], .shape = x.shape[1..] };
             const second: Value = .{ .data = x.data[indices[1] * width ..][0..width], .shape = x.shape[1..] };

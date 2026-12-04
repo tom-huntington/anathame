@@ -73,7 +73,7 @@ pub const aliases = std.StaticStringMap([]const u8).initComptime(.{
     .{ "Filter", "Lambda\\ _f |sig keep.comp" },
     .{ "Pairwise", "Lambda Stencil,2 _f" },
     .{ "Sort.by", "Lambda\\ _f rise |sig select" },
-    .{ "combinations", "Tuples.comp,2 less" },
+    .{ "combinations", "lambda _x |> Tuples.comp,_y less" },
     .{ "all", "Fold,1 and" },
     .{ "any", "Fold,0 or" },
     .{ "sum", "Fold,0 add" },

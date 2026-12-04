@@ -41,7 +41,7 @@ test "day 3" {
     //_ = example;
     //const input = @embedFile("d3input.txt");
     try expected_result(example,
-        \\ part1 =\ digits2d reverse combinations radix,10 Reduce max sum
+        \\ part1 =\ digits2d reverse combinations,2 radix,10 Reduce max sum
         \\ fn =\\ remaining, numb  -> remaining |> drop,-numb Reduce max ~> |sig indexin add,1 |sig drop
         \\ part2 =\ digits2d Each.vec \ ({Flip Mapaccum {fn reverse} },reverse(iota(12)) ) reverse radix,10
         \\ \ part1 ** (part2 sum)
@@ -163,7 +163,7 @@ test "day 8" {
 
     // if (true) return error.SkipZigTest;
     try expected_result(input_env.@"0",
-        \\ all_edges =\ length iota combinations
+        \\ all_edges =\ length iota combinations,2
         \\ num_closest env=
         \\ part1 =\ ints2d \ all_edges |sig select Reduce.r3 distance rise take,num_closest |phi all_edges Flip select adjacency_matrix \ transpose |s or \ shape eye |s or \ Fix mul.mat.or.and deduplicate.vec sum sort take,-3 Reduce mul
         \\ part2 =\ ints2d \ Join Table quadrance (Fix mul.mat.min.max flatten Reduce max |sig indexin.mat) |sig select first Unc mul
@@ -184,11 +184,11 @@ test "day 9" {
     ;
     try expected_result(example,
         \\ area =\ Unc.vec {sub abs} add,1 Unc mul
-        \\ part1 =\ ints2d combinations.vec area Reduce max
+        \\ part1 =\ ints2d combinations.vec,2 area Reduce max
         \\ proj =\ area negate
         \\ normalize =\ ApplyUnder sort transpose
         \\ optimize =\ Sort.by proj
-        \\ part2 =\ ints2d \ first.vec |sig join \ Pairwise couple optimize normalize |phi (combinations.vec optimize normalize) \\ green -> Find.mat ([[p q] [r s]] -> green |> MapFold.mat and (([[x y] [u v]] -> p<u && q<v && r>x && s>y ) not)  ) area
+        \\ part2 =\ ints2d \ first.vec |sig join \ Pairwise couple optimize normalize |phi (combinations.vec,2 optimize normalize) \\ green -> Find.mat ([[p q] [r s]] -> green |> MapFold.mat and (([[x y] [u v]] -> p<u && q<v && r>x && s>y ) not)  ) area
         \\ \ part1 ** part2
     , "[50 24]", @src());
 }
