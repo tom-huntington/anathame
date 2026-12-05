@@ -23,6 +23,8 @@ pub const Instruction = union(enum) {
     rows: *const Instruction,
     each: *const Instruction,
     each_fill: *const Instruction,
+    /// `[{f g h}]`: x -> [f(x) g(x) h(x)].
+    juxt: []const Instruction,
     table: *const Instruction,
     flip: *const Instruction,
     focus: *const Instruction,
@@ -573,6 +575,10 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             continue;
         }
         if (std.mem.eql(u8, token, "]")) return error.UnexpectedClose;
+        if (std.mem.eql(u8, token, "[") and std.mem.startsWith(u8, lexer.source[lexer.offset..], "{")) {
+            try result.append(a, try juxt(a, lexer, names));
+            continue;
+        }
         if (std.mem.endsWith(u8, token, "`")) {
             lexer.offset -= token.len;
             var local_names = try names.clone(a);
@@ -694,6 +700,30 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
     if (result.items.len > 0 and result.items[result.items.len - 1] == .combinator) return error.ExpectedFunction;
     return bindFunctions(a, result.items, !root);
 }
+// `[{f g h}]` juxtaposes monadic functions: x -> [f(x) g(x) h(x)].
+// Each item is one function; a combination of functions needs its own scope: `[{sum (sort first)}]`.
+fn juxt(a: std.mem.Allocator, lexer: *Lexer, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror!Instruction {
+    _ = try lexer.next();
+    const functions = try sequence(a, lexer, "}", false, false, names);
+    const close = (try lexer.next()) orelse return error.InvalidSyntax;
+    if (!std.mem.eql(u8, close, "]")) return error.InvalidSyntax;
+    if (functions.len == 0) return error.ExpectedFunction;
+    for (functions) |function| {
+        if (isValue(function) or function == .combinator) {
+            std.debug.print("`[{{f g ...}}]` takes monadic functions; write a combination of functions as a scope: `[{{f (g h)}}]`.\n", .{});
+            return error.ExpectedFunction;
+        }
+        if (@import("runtime.zig").functionArity(function) != 1) {
+            std.debug.print("`[{{f g ...}}]` takes monadic functions, but ", .{});
+            printArityInstruction(function);
+            std.debug.print(" is not monadic.\n", .{});
+            return error.WrongNumberOfArguments;
+        }
+        if (function == .scope) try validateCombinatorArity(function.scope.instructions, 1);
+    }
+    return .{ .juxt = functions };
+}
+
 // Place a prefix combinator after the first bound function of each branch.
 fn insertPrefixCombinator(a: std.mem.Allocator, body: []const Instruction, kind: Combinator) anyerror![]const Instruction {
     if (body.len == 1 and body[0] == .superposition) {

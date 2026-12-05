@@ -27,6 +27,21 @@ pub fn superposition(memory: *ReservedBumpAllocator, p: @FieldType(@import("../p
     return .{ .data = try data.toOwnedSlice(a), .shape = shape };
 }
 
+/// Apply each function to x; stack rectangular results, otherwise return a tuple.
+pub fn juxt(memory: *ReservedBumpAllocator, x: Value, functions: []const @import("../parser.zig").Instruction) anyerror!Value {
+    const a = memory.allocator();
+    const results = try a.alloc(Value, functions.len);
+    var rectangular = true;
+    var data: std.ArrayList(f64) = .empty;
+    for (functions, results, 0..) |function, *result, i| {
+        result.* = try evaluateScope(memory, &.{function}, x, x);
+        if (result.tuple != null or (i > 0 and !std.mem.eql(usize, results[0].shape, result.shape))) rectangular = false;
+        if (rectangular) try data.appendSlice(a, result.data);
+    }
+    if (!rectangular) return .{ .tuple = results };
+    return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{functions.len}, results[0].shape }) };
+}
+
 /// Split and map each piece; stack rectangular results, otherwise return a tuple.
 pub fn splitMap(memory: *ReservedBumpAllocator, x: Value, delimiter: Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
     if (functionArity(function.*) != 1) return error.WrongNumberOfArguments;
