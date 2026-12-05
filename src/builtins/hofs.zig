@@ -28,7 +28,7 @@ pub fn superposition(memory: *ReservedBumpAllocator, p: @FieldType(@import("../p
 }
 
 /// Apply each function to x; stack rectangular results, otherwise return a tuple.
-pub fn juxt(memory: *ReservedBumpAllocator, x: Value, functions: []const @import("../parser.zig").Instruction) anyerror!Value {
+pub fn fanout(memory: *ReservedBumpAllocator, x: Value, functions: []const @import("../parser.zig").Instruction) anyerror!Value {
     const a = memory.allocator();
     const results = try a.alloc(Value, functions.len);
     var rectangular = true;

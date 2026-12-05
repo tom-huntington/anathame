@@ -65,7 +65,7 @@ Scale = Lambda \lambda _f mul,_y
 The standard library HOFs `Filter` (`Lambda\ _f |sig keep.comp`), `Pairwise` (`Lambda Stencil,2 _f`)
 and `Sort.by` (`Lambda\ _f rise |sig select`) are defined the same way.
 
-`[{f g h}]` juxtaposes (fans out) monadic functions: it calls each on its argument and returns the list of results,
+`[{f g h}]` fans out to monadic functions: it calls each on its argument and returns the list of results,
 `x -> [f(x) g(x) h(x)]`. Like `Each`, it stacks the results when they have the same shape and returns a tuple otherwise.
 Each item is one function, so a combination of functions needs its own scope: `mean =\ [{sum length}] Reduce div`,
 `[{sum (sort first) Reduce mul}]`.

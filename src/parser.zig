@@ -24,7 +24,7 @@ pub const Instruction = union(enum) {
     each: *const Instruction,
     each_fill: *const Instruction,
     /// `[{f g h}]`: x -> [f(x) g(x) h(x)].
-    juxt: []const Instruction,
+    fanout: []const Instruction,
     table: *const Instruction,
     flip: *const Instruction,
     focus: *const Instruction,
@@ -576,7 +576,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         }
         if (std.mem.eql(u8, token, "]")) return error.UnexpectedClose;
         if (std.mem.eql(u8, token, "[") and std.mem.startsWith(u8, lexer.source[lexer.offset..], "{")) {
-            try result.append(a, try juxt(a, lexer, names));
+            try result.append(a, try fanout(a, lexer, names));
             continue;
         }
         if (std.mem.endsWith(u8, token, "`")) {
@@ -700,9 +700,9 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
     if (result.items.len > 0 and result.items[result.items.len - 1] == .combinator) return error.ExpectedFunction;
     return bindFunctions(a, result.items, !root);
 }
-// `[{f g h}]` juxtaposes monadic functions: x -> [f(x) g(x) h(x)].
+// `[{f g h}]` fans out to monadic functions: x -> [f(x) g(x) h(x)].
 // Each item is one function; a combination of functions needs its own scope: `[{sum (sort first)}]`.
-fn juxt(a: std.mem.Allocator, lexer: *Lexer, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror!Instruction {
+fn fanout(a: std.mem.Allocator, lexer: *Lexer, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror!Instruction {
     _ = try lexer.next();
     const functions = try sequence(a, lexer, "}", false, false, names);
     const close = (try lexer.next()) orelse return error.InvalidSyntax;
@@ -721,7 +721,7 @@ fn juxt(a: std.mem.Allocator, lexer: *Lexer, names: *const std.StringHashMapUnma
         }
         if (function == .scope) try validateCombinatorArity(function.scope.instructions, 1);
     }
-    return .{ .juxt = functions };
+    return .{ .fanout = functions };
 }
 
 // Place a prefix combinator after the first bound function of each branch.
