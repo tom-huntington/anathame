@@ -572,8 +572,11 @@ pub fn writeValueAlloc(a: std.mem.Allocator, w: *std.Io.Writer, value: Value) (s
 
 // Scope bindings and pattern views precede the body's checkpoint. Nested calls
 // use their own table so resizing cannot leave a parent pointing into a dead frame.
-fn callScope(memory: *ReservedBumpAllocator, scope: @FieldType(@import("parser.zig").Instruction, "scope"), x: Value, y: Value) anyerror!Value {
-    if (scope.parameters.len == 0) return evaluateScope(memory, scope.instructions, x, y);
+fn callScope(memory: *ReservedBumpAllocator, scope: @FieldType(@import("parser.zig").Instruction, "scope"), first: Value, second: Value) anyerror!Value {
+    if (scope.parameters.len == 0) return evaluateScope(memory, scope.instructions, first, second);
+    // `\lambda` binds its parameter to the second argument and applies its body to the first.
+    const x = if (scope.bind_second) second else first;
+    const y = if (scope.bind_second) first else second;
     const checkpoint = memory.checkpoint();
     const previous = memory.bindings;
     memory.bindings = .empty;

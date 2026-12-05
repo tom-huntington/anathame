@@ -50,7 +50,7 @@ pub const Instruction = union(enum) {
     alternative,
     superposition: struct { branches: []const []const Instruction, shape: []const usize, function_alternatives: bool = false },
     combinator: struct { kind: Combinator, yeild: bool = false },
-    scope: struct { macro_definition: ?*const Macro = null, parameters: []const Pattern = &.{}, arity: usize, instructions: []const Instruction, default_arguments: ?[]const Value = null },
+    scope: struct { macro_definition: ?*const Macro = null, parameters: []const Pattern = &.{}, arity: usize, instructions: []const Instruction, default_arguments: ?[]const Value = null, bind_second: bool = false },
 };
 // Macro bodies are parsed after their function operands have been substituted.
 const Macro = struct {
@@ -450,13 +450,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 return error.WrongNumberOfArguments;
             }
             try validateCombinatorArity(body, if (returns_function) 1 else arity);
-            var scope: Instruction = .{ .scope = .{ .parameters = parameters, .arity = arity, .instructions = body } };
-            if (placeholder_form == .curry_y) {
-                const function = try a.create(Instruction);
-                function.* = scope;
-                // Keep the result a scope, so `name = \lambda ...` defines a function.
-                scope = .{ .scope = .{ .arity = 2, .instructions = try a.dupe(Instruction, &.{.{ .flip = function }}) } };
-            }
+            const scope: Instruction = .{ .scope = .{ .parameters = parameters, .arity = arity, .instructions = body, .bind_second = placeholder_form == .curry_y } };
             if (monadic_combinator) {
                 // `w\ f` is monadic: its scope declares the arity of f.
                 const kind = prefix_combinator.?;
