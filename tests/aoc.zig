@@ -100,7 +100,7 @@ test "day 6" {
         \\ parseops =\ (split,@\n last.row \ not_eq,@ |sig Partition eq,@* flatten )
         \\ parsep1 =\ ints2d transpose
         \\ parsep2 =\ split,@\n transpose \ eq,32 Reduce and not |sig Partition id \ ints squeeze
-        \\ \ parsep1**parsep2 |phi parseops Switch (Reduce mul) (Reduce add) sum
+        \\ \ parsep1**parsep2 |phi parseops Switch (Reduce add) (Reduce mul) sum
     , "[4277556 3263827]", @src());
 }
 

@@ -1031,8 +1031,8 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
             }
             try result.append(a, bound);
         } else if (std.mem.eql(u8, name, "Switch")) {
-            const yes = result.pop() orelse return error.ExpectedFunction;
             const no = result.pop() orelse return error.ExpectedFunction;
+            const yes = result.pop() orelse return error.ExpectedFunction;
             if (@import("runtime.zig").functionArity(yes) != 1 or @import("runtime.zig").functionArity(no) != 1) return error.WrongNumberOfArguments;
             const yes_ptr = try a.create(Instruction);
             yes_ptr.* = yes;
