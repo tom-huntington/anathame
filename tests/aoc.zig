@@ -41,9 +41,9 @@ test "day 3" {
     //_ = example;
     //const input = @embedFile("d3input.txt");
     try expected_result(example,
-        \\ part1 =\ digits2d reverse combinations,2 radix,10 Reduce max sum
+        \\ part1 =\ digits2d reverse combinations,2 antibase,10 Reduce max sum
         \\ fn =\\ remaining, numb  -> remaining |> drop,-numb Reduce max ~> |sig indexin add,1 |sig drop
-        \\ part2 =\ digits2d Each.vec \ ({Flip Mapaccum {fn reverse} },reverse(iota(12)) ) reverse radix,10
+        \\ part2 =\ digits2d Each.vec \ ({Flip Mapaccum {fn reverse} },reverse(iota(12)) ) reverse antibase,10
         \\ \ part1 ** (part2 sum)
     , "[357 3121910778619]", @src());
 }

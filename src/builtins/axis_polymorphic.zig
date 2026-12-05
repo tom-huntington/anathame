@@ -955,12 +955,12 @@ fn keepSize(n: f64) !usize {
     return @intFromFloat(n);
 }
 
-pub fn radix10(a: std.mem.Allocator, x: Value, _: Value) !Value {
-    return radix(a, x, .{ .data = &.{10} });
+pub fn antibase10(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    return antibase(a, x, .{ .data = &.{10} });
 }
 
 /// Uiua anti-base: collapse the trailing digit axis.
-pub fn radix(a: std.mem.Allocator, x: Value, bases: Value) !Value {
+pub fn antibase(a: std.mem.Allocator, x: Value, bases: Value) !Value {
     if (x.tuple != null or bases.tuple != null or bases.shape.len > 1) return error.InvalidInput;
     const shape = x.shape[0 .. x.shape.len - @intFromBool(x.shape.len > 0)];
     const width = if (x.shape.len == 0) 1 else x.shape[x.shape.len - 1];
