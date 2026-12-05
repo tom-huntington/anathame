@@ -67,7 +67,7 @@ fn unicodeName(name: []const u8) ?[]const u8 {
 
 /// Rewrites ASCII combinator names (`|sig`, and prefix `sig(`/`sig{`) to their
 /// Unicode spellings, `lambda`, `Lambda` and the placeholders `_x` `_y` `_f` `_g`
-/// to `λ`, `Λ`, `𝕩` `𝕪` `𝕗` `𝕘`, `inf` to `∞`, and the alternative operators `**` to `∗` and `***` to `⋆`.
+/// to `λ`, `Λ`, `𝕩` `𝕪` `𝕗` `𝕘`, `inf` to `∞`, the fanout `[{ ... }]` to `⟦ ... ⟧`, and the alternative operators `**` to `∗` and `***` to `⋆`.
 /// Everything else, including strings, is left untouched. std definitions the
 /// code uses are listed in an `# std imports` comment at the end of the file.
 pub fn format(a: std.mem.Allocator, source: []const u8) ![]u8 {
@@ -114,8 +114,34 @@ fn formatCode(a: std.mem.Allocator, source: []const u8) ![]u8 {
     var out: std.ArrayList(u8) = .empty;
     var lexer: Lexer = .{ .source = source };
     var copied: usize = 0;
+    // Bracket depth, and the depths at which open `[{` fanouts close, to rewrite `[{ ... }]` as `⟦ ... ⟧`.
+    var depth: usize = 0;
+    var fanouts: std.ArrayList(usize) = .empty;
     while (try lexer.next()) |token| {
         const start = @intFromPtr(token.ptr) - @intFromPtr(source.ptr);
+        if (std.mem.eql(u8, token, "[") and std.mem.startsWith(u8, source[lexer.offset..], "{")) {
+            lexer.offset += 1;
+            try out.appendSlice(a, source[copied..start]);
+            try out.appendSlice(a, "⟦");
+            copied = lexer.offset;
+            depth += 1;
+            try fanouts.append(a, depth);
+            continue;
+        }
+        if (std.mem.eql(u8, token, "}") and fanouts.items.len > 0 and fanouts.items[fanouts.items.len - 1] == depth) {
+            var look = lexer;
+            if (try look.next()) |close| if (std.mem.eql(u8, close, "]")) {
+                _ = fanouts.pop();
+                depth -= 1;
+                try out.appendSlice(a, source[copied..start]);
+                try out.appendSlice(a, "⟧");
+                lexer = look;
+                copied = lexer.offset;
+                continue;
+            };
+        }
+        if (std.mem.eql(u8, token, "(") or std.mem.eql(u8, token, "{") or std.mem.eql(u8, token, "[") or std.mem.eql(u8, token, "⟦")) depth += 1;
+        if ((std.mem.eql(u8, token, ")") or std.mem.eql(u8, token, "}") or std.mem.eql(u8, token, "]") or std.mem.eql(u8, token, "⟧")) and depth > 0) depth -= 1;
         var glyph: ?[]const u8 = if (std.mem.eql(u8, token, "**")) "∗" else if (std.mem.eql(u8, token, "***")) "⋆" else if (std.mem.eql(u8, token, "inf")) "∞" else if (std.mem.eql(u8, token, "-inf")) "-∞" else null;
         for (lambda_names) |entry| if (std.mem.eql(u8, token, entry.ascii)) {
             glyph = entry.unicode;

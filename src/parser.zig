@@ -135,8 +135,8 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
                 lexer.offset = before;
                 break;
             }
-            if (std.mem.eql(u8, token, "(") or std.mem.eql(u8, token, "{") or std.mem.eql(u8, token, "[")) depth += 1;
-            if (std.mem.eql(u8, token, ")") or std.mem.eql(u8, token, "}") or std.mem.eql(u8, token, "]")) {
+            if (isOpen(token)) depth += 1;
+            if (isClose(token)) {
                 if (depth == 0) return error.UnexpectedClose;
                 depth -= 1;
             }
@@ -334,6 +334,14 @@ fn combinatorLambdaPrefix(token: []const u8, names: *const std.StringHashMapUnma
     return null;
 }
 
+fn isOpen(token: []const u8) bool {
+    return std.mem.eql(u8, token, "(") or std.mem.eql(u8, token, "{") or std.mem.eql(u8, token, "[") or std.mem.eql(u8, token, "⟦");
+}
+
+fn isClose(token: []const u8) bool {
+    return std.mem.eql(u8, token, ")") or std.mem.eql(u8, token, "}") or std.mem.eql(u8, token, "]") or std.mem.eql(u8, token, "⟧");
+}
+
 fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: bool, root: bool, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror![]const Instruction {
     var result: std.ArrayList(Instruction) = .empty;
     while (try lexer.next()) |next_token| {
@@ -361,7 +369,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         };
         if (yeild) return error.ExpectedFunction;
         if (result.items.len > 0 and result.items[result.items.len - 1] == .combinator and
-            (std.mem.eql(u8, token, ")") or std.mem.eql(u8, token, "}") or std.mem.eql(u8, token, "|>"))) return error.ExpectedFunction;
+            (isClose(token) or std.mem.eql(u8, token, "|>"))) return error.ExpectedFunction;
         if (std.mem.eql(u8, token, "|>") or std.mem.eql(u8, token, ":>")) {
             if (result.items.len < 1 or result.items.len > 2) return error.WrongNumberOfArguments;
             const defaults = std.mem.eql(u8, token, ":>");
@@ -389,7 +397,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             try validateCombinatorArity(body, result.items.len);
             return a.dupe(Instruction, &.{try foldValue(a, .{ .expression = .{ .arguments = try result.toOwnedSlice(a), .body = body } })});
         }
-        if (std.mem.eql(u8, token, ")") or std.mem.eql(u8, token, "}") or std.mem.eql(u8, token, "]")) {
+        if (isClose(token)) {
             if (close == null or !std.mem.eql(u8, token, close.?)) return error.InvalidSyntax;
             if (implicit) lexer.offset -= token.len;
             return bindFunctions(a, result.items, !root);
@@ -573,8 +581,9 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             continue;
         }
         if (std.mem.eql(u8, token, "]")) return error.UnexpectedClose;
-        if (std.mem.eql(u8, token, "[") and std.mem.startsWith(u8, lexer.source[lexer.offset..], "{")) {
-            try result.append(a, try fanout(a, lexer, names));
+        if (std.mem.eql(u8, token, "⟧")) return error.UnexpectedClose;
+        if (std.mem.eql(u8, token, "⟦") or (std.mem.eql(u8, token, "[") and std.mem.startsWith(u8, lexer.source[lexer.offset..], "{"))) {
+            try result.append(a, try fanout(a, lexer, token, names));
             continue;
         }
         if (std.mem.endsWith(u8, token, "`")) {
@@ -698,13 +707,16 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
     if (result.items.len > 0 and result.items[result.items.len - 1] == .combinator) return error.ExpectedFunction;
     return bindFunctions(a, result.items, !root);
 }
-// `[{f g h}]` fans out to monadic functions: x -> [f(x) g(x) h(x)].
+// `[{f g h}]`, or `⟦f g h⟧`, fans out to monadic functions: x -> [f(x) g(x) h(x)].
 // Each item is one function; a combination of functions needs its own scope: `[{sum (sort first)}]`.
-fn fanout(a: std.mem.Allocator, lexer: *Lexer, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror!Instruction {
-    _ = try lexer.next();
-    const functions = try sequence(a, lexer, "}", false, false, names);
-    const close = (try lexer.next()) orelse return error.InvalidSyntax;
-    if (!std.mem.eql(u8, close, "]")) return error.InvalidSyntax;
+fn fanout(a: std.mem.Allocator, lexer: *Lexer, open: []const u8, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror!Instruction {
+    const unicode = std.mem.eql(u8, open, "⟦");
+    if (!unicode) _ = try lexer.next();
+    const functions = try sequence(a, lexer, if (unicode) "⟧" else "}", false, false, names);
+    if (!unicode) {
+        const close = (try lexer.next()) orelse return error.InvalidSyntax;
+        if (!std.mem.eql(u8, close, "]")) return error.InvalidSyntax;
+    }
     if (functions.len == 0) return error.ExpectedFunction;
     for (functions) |function| {
         if (isValue(function) or function == .combinator) {
@@ -1249,8 +1261,8 @@ fn array(a: std.mem.Allocator, lexer: *Lexer, names: *const std.StringHashMapUnm
             if (value.tuple != null) return error.ExpectedArray;
             return value;
         }
-        if (std.mem.eql(u8, token, "[") or std.mem.eql(u8, token, "(") or std.mem.eql(u8, token, "{")) depth += 1;
-        if (std.mem.eql(u8, token, "]") or std.mem.eql(u8, token, ")") or std.mem.eql(u8, token, "}")) {
+        if (isOpen(token)) depth += 1;
+        if (isClose(token)) {
             if (depth == 0) return error.InvalidSyntax;
             depth -= 1;
         }
@@ -1607,8 +1619,8 @@ fn placeholderParameters(a: std.mem.Allocator, form: PlaceholderForm, lexer: Lex
     var look = lexer;
     var depth: usize = 0;
     while (try look.next()) |token| {
-        if (std.mem.eql(u8, token, "(") or std.mem.eql(u8, token, "{") or std.mem.eql(u8, token, "[")) depth += 1;
-        if (std.mem.eql(u8, token, ")") or std.mem.eql(u8, token, "}") or std.mem.eql(u8, token, "]")) {
+        if (isOpen(token)) depth += 1;
+        if (isClose(token)) {
             if (depth == 0) break;
             depth -= 1;
         }

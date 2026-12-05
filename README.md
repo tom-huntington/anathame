@@ -71,7 +71,7 @@ for which `f` is truthy with `y`: `Replaceif,0 (mod,2)` on `[1 2 3 4]` is `[0 2 
 `[{f g h}]` fans out to monadic functions: it calls each on its argument and returns the list of results,
 `x -> [f(x) g(x) h(x)]`. Like `Each`, it stacks the results when they have the same shape and returns a tuple otherwise.
 Each item is one function, so a combination of functions needs its own scope: `mean =\ [{sum length}] Reduce div`,
-`[{sum (sort first) Reduce mul}]`.
+`[{sum (sort first) Reduce mul}]`. `fmt` writes `[{f g h}]` as `⟦f g h⟧` (Mathematical White Square Brackets), which parses the same.
 
 `Flatmap f` maps `f` over each element like `Each`, then concatenates the results along their leading axis,
 so ragged results are joined too: `Flatmap iota` on `[1 2 3]` is `[0 0 1 0 1 2]`.
