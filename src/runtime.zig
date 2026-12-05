@@ -429,9 +429,11 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             retain_x = false;
             continue;
         }
-        if (instruction == .scan or instruction == .partials or instruction == .rows or instruction == .table or instruction == .each or instruction == .each_fill) {
+        if (instruction == .scan or instruction == .partials or instruction == .rows or instruction == .table or instruction == .each or instruction == .each_fill or instruction == .flatmap) {
             const temporary = if (instruction == .each)
                 try hofs.each(memory, first_argument, instruction.each, null, 0)
+            else if (instruction == .flatmap)
+                try hofs.flatmap(memory, first_argument, instruction.flatmap)
             else if (instruction == .each_fill)
                 try hofs.each(memory, first_argument, instruction.each_fill, second_argument, 0)
             else if (instruction == .rows)
@@ -550,7 +552,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .scope => |scope| scope.arity,
         .repeat => |r| if (r.second != null or (!r.fixed and r.count == null)) 2 else 1,
         .split, .partition, .table, .flip, .focus, .map_accum, .switch_fn, .scan, .fold => 2,
-        .recurse, .find, .map_fold, .map_scan, .partials, .reduce, .unc, .unj, .uny, .join, .sort_with, .each, .fanout => 1,
+        .recurse, .find, .map_fold, .map_scan, .partials, .reduce, .unc, .unj, .uny, .join, .sort_with, .each, .flatmap, .fanout => 1,
         .rows => |function| functionArity(function.*),
         .stencil => 2,
         .superposition => |p| if (p.branches[0].len == 1) functionArity(p.branches[0][0]) else null,

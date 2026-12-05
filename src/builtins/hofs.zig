@@ -202,6 +202,33 @@ pub fn each(memory: *ReservedBumpAllocator, x: Value, function: *const @import("
     return .{ .data = stacked.data, .shape = try std.mem.concat(a, usize, &.{ frame, stacked.shape[1..] }) };
 }
 
+/// Map every element (or tuple item) and concatenate the results along their leading axis;
+/// scalar results count as length-1 vectors, and ragged results are joined too.
+pub fn flatmap(memory: *ReservedBumpAllocator, x: Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
+    if (functionArity(function.*) != 1) return error.WrongNumberOfArguments;
+    const a = memory.allocator();
+    const items: Value = if (x.tuple != null) x else .{ .data = x.data, .shape = try a.dupe(usize, &.{x.data.len}) };
+    const mapped = try eachItems(memory, items, function, null);
+    const results = mapped.tuple orelse {
+        // Stacked: merge the frame with the results' leading axis.
+        if (mapped.shape.len <= 2) return .{ .data = mapped.data, .shape = try a.dupe(usize, &.{mapped.data.len}) };
+        return .{ .data = mapped.data, .shape = try std.mem.concat(a, usize, &.{ &.{mapped.shape[0] * mapped.shape[1]}, mapped.shape[2..] }) };
+    };
+    var data: std.ArrayList(f64) = .empty;
+    var length: usize = 0;
+    var cell: ?[]const usize = null;
+    for (results) |result| {
+        if (result.tuple != null) return error.ExpectedArray;
+        const rest = if (result.shape.len == 0) result.shape else result.shape[1..];
+        if (cell) |expected| {
+            if (!std.mem.eql(usize, expected, rest)) return error.ShapeMismatch;
+        } else cell = rest;
+        length += if (result.shape.len == 0) 1 else result.shape[0];
+        try data.appendSlice(a, result.data);
+    }
+    return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{length}, cell orelse &.{} }) };
+}
+
 fn eachItems(memory: *ReservedBumpAllocator, items: Value, function: *const @import("../parser.zig").Instruction, fill: ?Value) anyerror!Value {
     const a = memory.allocator();
     const count = if (items.tuple) |tuple| tuple.len else items.shape[0];

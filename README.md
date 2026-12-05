@@ -70,6 +70,9 @@ and `Sort.by` (`Lambda\ _f rise |sig select`) are defined the same way.
 Each item is one function, so a combination of functions needs its own scope: `mean =\ [{sum length}] Reduce div`,
 `[{sum (sort first) Reduce mul}]`.
 
+`Flatmap f` maps `f` over each element like `Each`, then concatenates the results along their leading axis,
+so ragged results are joined too: `Flatmap iota` on `[1 2 3]` is `[0 0 1 0 1 2]`.
+
 No raw loops. `Reduce` is Haskell's foldl1, `Partials` is scanl1.
 Empty arrays for Monoids are supported. The binary monoids `and` `or` short circuit. 
 `Scan` and `Fold` return a binary function that takes a seed.
