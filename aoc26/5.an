@@ -1,0 +1,13 @@
+app =\λ mul,10 add,𝕪
+bksp =\ div,10 floor
+oct =\ base,8 antibase,10
+replac =\λ ApplyUnder replace,𝕪 base,10
+#buttons = ⟦app,9 mul,9 (half floor) replac,[1_9] oct bksp⟧ # example
+buttons = ⟦app,6 bksp mul,8 app,9 replac,[1_9] 𝓌{Switch const,4 replac,[0_4]} (div,3 floor) mul,9 oct⟧ # input
+part2 =\ buttons |𝓈 Replaceif greater,9999
+[0] :>
+\ Repeat,∞ (Flatmap part2 deduplicate) sort log sum
+
+# std imports
+# Replaceif = Λ \λ Each.comp 𝕗 |σ Switch identity const,𝕪
+# sum = Fold,0 add
