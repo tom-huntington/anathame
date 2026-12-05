@@ -454,7 +454,8 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             if (placeholder_form == .curry_y) {
                 const function = try a.create(Instruction);
                 function.* = scope;
-                scope = .{ .flip = function };
+                // Keep the result a scope, so `name = \lambda ...` defines a function.
+                scope = .{ .scope = .{ .arity = 2, .instructions = try a.dupe(Instruction, &.{.{ .flip = function }}) } };
             }
             if (monadic_combinator) {
                 // `w\ f` is monadic: its scope declares the arity of f.
