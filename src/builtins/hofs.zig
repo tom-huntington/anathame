@@ -157,13 +157,12 @@ pub fn mapAccum(memory: *ReservedBumpAllocator, x: Value, initial: Value, functi
 }
 
 /// Map a function over leading-axis rows, repeating single-row arguments.
-/// A scalar condition selects a whole branch; arrays select corresponding cells or rows.
+/// A scalar condition selects a whole branch (any nonzero value is truthy); arrays select corresponding cells or rows.
 pub fn switchValue(memory: *ReservedBumpAllocator, x: Value, condition: Value, branches: @FieldType(@import("../parser.zig").Instruction, "switch_fn")) anyerror!Value {
     if (condition.tuple != null) return error.ExpectedArray;
     if (condition.shape.len == 0) {
         const flag = condition.data[0];
-        if (flag != 0 and flag != 1) return error.InvalidCondition;
-        const function = if (flag == 1) branches.yes else branches.no;
+        const function = if (flag != 0) branches.yes else branches.no;
         return evaluateScope(memory, &.{function.*}, x, x);
     }
     if (x.tuple != null) return error.ExpectedArray;
