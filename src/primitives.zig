@@ -3,12 +3,23 @@ const Value = @import("runtime.zig").Value;
 pub const Function = *const fn (std.mem.Allocator, Value, Value) anyerror!Value;
 pub const inverses = std.StaticStringMap([]const u8).initComptime(.{
     .{ "transpose", "transpose" },
+    .{ "base10", "antibase10" },
+    .{ "antibase10", "base10" },
+});
+/// Inverses of dyadic primitives with their first argument bound, e.g. `base,10` is undone by `antibase,10`.
+pub const partial_inverses = std.StaticStringMap([]const u8).initComptime(.{
+    .{ "add", "sub" },
+    .{ "sub", "add" },
+    .{ "base", "antibase" },
+    .{ "antibase", "base" },
 });
 
 comptime {
-    for (inverses.keys(), inverses.values()) |name, inverse| {
-        const original = inverses.get(inverse) orelse @compileError("Missing inverse mapping");
-        if (!std.mem.eql(u8, name, original)) @compileError("Inverse mapping must be an involution");
+    for ([_]@TypeOf(inverses){ inverses, partial_inverses }) |map| {
+        for (map.keys(), map.values()) |name, inverse| {
+            const original = map.get(inverse) orelse @compileError("Missing inverse mapping");
+            if (!std.mem.eql(u8, name, original)) @compileError("Inverse mapping must be an involution");
+        }
     }
 }
 pub fn arity(name: []const u8) ?usize {

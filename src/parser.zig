@@ -1005,15 +1005,13 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
         } else if (std.mem.eql(u8, name, "ApplyUnder")) {
             const function = result.pop() orelse return error.ExpectedFunction;
             const transform = result.pop() orelse return error.ExpectedFunction;
-            // Like uiua, a constant-bound add or sub is undone by the other with the same constant.
+            // Like uiua, a constant-bound dyadic is undone by its inverse bound to the same constant.
             const inverse: Instruction = switch (transform) {
                 .primitive => |primitive| .{ .primitive = @import("primitives.zig").inverses.get(primitive) orelse return error.NoInverse },
-                .partial => |partial| if (std.mem.eql(u8, partial.name, "add"))
-                    .{ .partial = .{ .name = "sub", .argument = partial.argument } }
-                else if (std.mem.eql(u8, partial.name, "sub"))
-                    .{ .partial = .{ .name = "add", .argument = partial.argument } }
-                else
-                    return error.NoInverse,
+                .partial => |partial| .{ .partial = .{
+                    .name = @import("primitives.zig").partial_inverses.get(partial.name) orelse return error.NoInverse,
+                    .argument = partial.argument,
+                } },
                 else => return error.NoInverse,
             };
             const arity = @import("runtime.zig").functionArity(function) orelse return error.ExpectedFunction;
