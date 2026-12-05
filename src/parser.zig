@@ -76,6 +76,7 @@ pub const Pattern = union(enum) {
 pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
     .{ "Filter", "Lambda\\ _f |sig keep.comp" },
     .{ "Pairwise", "Lambda Stencil,2 _f" },
+    .{ "Replaceif", "Lambda \\lambda Each.comp _f |sig Switch identity const,_y" },
     .{ "Sort.by", "Lambda\\ _f rise |sig select" },
     .{ "combinations", "\\lambda Tuples.comp,_y less" },
     .{ "all", "Fold,1 and" },
