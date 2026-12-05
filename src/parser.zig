@@ -40,7 +40,7 @@ pub const Instruction = union(enum) {
     fold: *const Instruction,
     map_accum: struct { map: *const Instruction, update: ?*const Instruction },
     recurse: struct { base: *const Instruction, children: *const Instruction, combine: *const Instruction, child_indices: bool = false },
-    repeat: struct { first: *const Instruction, second: ?*const Instruction = null, count: ?Value = null, fixed: bool = false, check: bool = false },
+    repeat: struct { first: *const Instruction, second: ?*const Instruction = null, count: ?Value = null, check: bool = false },
     stencil: struct { function: *const Instruction },
     applied: struct { function: *const Instruction, argument: Value },
     tuples: struct { predicate: *const Instruction, function: *const Instruction },
@@ -75,6 +75,7 @@ pub const Pattern = union(enum) {
 /// (`combinations.vec`), or none. fmt lists the ones a file uses.
 pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
     .{ "Filter", "Lambda\\ _f |sig keep.comp" },
+    .{ "Fix", "Lambda Repeat.comp,inf _f" },
     .{ "Pairwise", "Lambda Stencil,2 _f" },
     .{ "Replaceif", "Lambda \\lambda Each.comp _f |sig Switch identity const,_y" },
     .{ "Sort.by", "Lambda\\ _f rise |sig select" },
@@ -1139,14 +1140,13 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
                 bound = .{ .applied = .{ .function = function, .argument = instruction.partial.argument } };
             }
             try result.append(a, bound);
-        } else if (std.mem.eql(u8, name, "Repeat") or std.mem.eql(u8, name, "Fix") or std.mem.eql(u8, name, "Repeat.check") or std.mem.eql(u8, name, "Fix.check")) {
-            const fixed = std.mem.startsWith(u8, name, "Fix");
+        } else if (std.mem.eql(u8, name, "Repeat") or std.mem.eql(u8, name, "Repeat.check")) {
             const operand = result.pop() orelse return error.ExpectedFunction;
             const arity = @import("runtime.zig").functionArity(operand) orelse return error.ExpectedFunction;
             const first = try a.create(Instruction);
             first.* = operand;
             var second: ?*const Instruction = null;
-            if (arity == 2 and (instruction == .partial or fixed) and
+            if (arity == 2 and instruction == .partial and
                 result.items.len > 0 and @import("runtime.zig").functionArity(result.items[result.items.len - 1]) == 2)
             {
                 const other = result.pop().?;
@@ -1154,12 +1154,10 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
                 ptr.* = other;
                 second = ptr;
             }
-            if (instruction == .partial and fixed) return error.WrongNumberOfArguments;
             try result.append(a, .{ .repeat = .{
                 .first = first,
                 .second = second,
                 .count = if (instruction == .partial) instruction.partial.argument else null,
-                .fixed = fixed,
                 .check = std.mem.endsWith(u8, name, ".check"),
             } });
         } else if (std.mem.eql(u8, name, "Sort.with")) {
@@ -1224,7 +1222,7 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
             function.* = switch (inner) {
                 .partial => |partial| .{ .primitive = partial.name },
                 .applied => |applied| applied.function.*,
-                .repeat => |repeat| .{ .repeat = .{ .first = repeat.first, .second = repeat.second, .fixed = repeat.fixed, .check = repeat.check } },
+                .repeat => |repeat| .{ .repeat = .{ .first = repeat.first, .second = repeat.second, .check = repeat.check } },
                 else => return error.ExpectedFunction,
             };
             if (bound_component) |c| {
@@ -1457,7 +1455,7 @@ fn literal(a: std.mem.Allocator, token: []const u8) !?Value {
     if (std.mem.eql(u8, token, "null")) return .{ .data = try a.dupe(f64, &.{std.math.nan(f64)}) };
     if (std.mem.eql(u8, token, "i")) return .{ .data = try a.dupe(f64, &.{ 0, 1 }), .shape = try a.dupe(usize, &.{2}) };
     if (std.mem.eql(u8, token, ":")) return .{ .data = try a.dupe(f64, &.{@import("runtime.zig").slice}) };
-    if (std.mem.eql(u8, token, "inf") or std.mem.eql(u8, token, "-inf"))
+    if (std.mem.eql(u8, token, "inf") or std.mem.eql(u8, token, "-inf") or std.mem.eql(u8, token, "∞") or std.mem.eql(u8, token, "-∞"))
         return .{ .data = try a.dupe(f64, &.{if (token[0] == '-') -std.math.inf(f64) else std.math.inf(f64)}), .shape = &.{} };
     if (token[0] == '@' or token[0] == '"' or token[0] == '$') {
         const character = token[0] == '@';

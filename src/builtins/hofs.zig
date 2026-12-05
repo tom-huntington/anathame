@@ -810,11 +810,13 @@ fn sameValue(x: Value, y: Value) bool {
 }
 
 pub fn repeat(memory: *ReservedBumpAllocator, x: Value, y: Value, r: @FieldType(@import("../parser.zig").Instruction, "repeat")) anyerror!Value {
+    // An infinite count repeats until the value stops changing.
     var count: usize = 0;
-    if (!r.fixed) {
-        const value = r.count orelse y;
-        if (value.tuple != null or value.shape.len != 0 or value.data.len != 1) return error.InvalidInput;
-        const n = value.data[0];
+    const value = r.count orelse y;
+    if (value.tuple != null or value.shape.len != 0 or value.data.len != 1) return error.InvalidInput;
+    const n = value.data[0];
+    const fixed = std.math.isPositiveInf(n);
+    if (!fixed) {
         if (!std.math.isFinite(n) or n < 0 or @floor(n) != n or n >= @as(f64, @floatFromInt(std.math.maxInt(usize)))) return error.InvalidInput;
         count = @intFromFloat(n);
     }
@@ -822,11 +824,11 @@ pub fn repeat(memory: *ReservedBumpAllocator, x: Value, y: Value, r: @FieldType(
     var left = x;
     var right = y;
     var i: usize = 0;
-    while (r.fixed or i < count) : (i += 1) {
+    while (fixed or i < count) : (i += 1) {
         // A single dyad keeps the original input as its right argument.
         const next_left = try evaluateScope(memory, &.{r.first.*}, left, if (r.second != null) right else x);
         const next_right = if (r.second) |f| try evaluateScope(memory, &.{f.*}, left, right) else next_left;
-        const done = r.fixed and sameValue(left, next_left) and (r.second == null or sameValue(right, next_right));
+        const done = fixed and sameValue(left, next_left) and (r.second == null or sameValue(right, next_right));
         // Preserve both outputs together before reclaiming the previous iteration.
         const pair = try @import("../memory.zig").ReturnImpl(memory, checkpoint, .{ .tuple = &.{ next_left, next_right } });
         left = pair.tuple.?[0];

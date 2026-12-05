@@ -105,7 +105,7 @@ pub const Lexer = struct {
             self.offset += 1;
             return self.source[start..self.offset];
         }
-        if (c == '+' or c == '/' or (c == '-' and (self.offset == self.source.len or (!std.ascii.isDigit(self.source[self.offset]) and self.source[self.offset] != '.' and !std.mem.startsWith(u8, self.source[self.offset..], "inf"))))) return self.source[start..self.offset];
+        if (c == '+' or c == '/' or (c == '-' and (self.offset == self.source.len or (!std.ascii.isDigit(self.source[self.offset]) and self.source[self.offset] != '.' and !std.mem.startsWith(u8, self.source[self.offset..], "inf") and !std.mem.startsWith(u8, self.source[self.offset..], "∞"))))) return self.source[start..self.offset];
         if (c == '_' and placeholderAt(self.source, start)) {
             self.offset = start + 2;
             return self.source[start..self.offset];

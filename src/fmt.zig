@@ -67,7 +67,7 @@ fn unicodeName(name: []const u8) ?[]const u8 {
 
 /// Rewrites ASCII combinator names (`|sig`, and prefix `sig(`/`sig{`) to their
 /// Unicode spellings, `lambda`, `Lambda` and the placeholders `_x` `_y` `_f` `_g`
-/// to `λ`, `Λ`, `𝕩` `𝕪` `𝕗` `𝕘`, and the alternative operators `**` to `∗` and `***` to `⋆`.
+/// to `λ`, `Λ`, `𝕩` `𝕪` `𝕗` `𝕘`, `inf` to `∞`, and the alternative operators `**` to `∗` and `***` to `⋆`.
 /// Everything else, including strings, is left untouched. std definitions the
 /// code uses are listed in an `# std imports` comment at the end of the file.
 pub fn format(a: std.mem.Allocator, source: []const u8) ![]u8 {
@@ -116,7 +116,7 @@ fn formatCode(a: std.mem.Allocator, source: []const u8) ![]u8 {
     var copied: usize = 0;
     while (try lexer.next()) |token| {
         const start = @intFromPtr(token.ptr) - @intFromPtr(source.ptr);
-        var glyph: ?[]const u8 = if (std.mem.eql(u8, token, "**")) "∗" else if (std.mem.eql(u8, token, "***")) "⋆" else null;
+        var glyph: ?[]const u8 = if (std.mem.eql(u8, token, "**")) "∗" else if (std.mem.eql(u8, token, "***")) "⋆" else if (std.mem.eql(u8, token, "inf")) "∞" else if (std.mem.eql(u8, token, "-inf")) "-∞" else null;
         for (lambda_names) |entry| if (std.mem.eql(u8, token, entry.ascii)) {
             glyph = entry.unicode;
         };
