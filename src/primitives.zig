@@ -60,7 +60,7 @@ pub fn arity(name: []const u8) ?usize {
         .{ "divide", {} },         .{ "mod", {} },           .{ "modulo", {} },          .{ "eq", {} },
         .{ "not_eq", {} },         .{ "max", {} },           .{ "maximum", {} },         .{ "min", {} },
         .{ "less", {} },           .{ "less than", {} },     .{ "greater", {} },         .{ "greater than", {} },
-        .{ ">", {} },              .{ "pick", {} },          .{ "slice", {} },          .{ "debugl", {} },            .{ "debugr", {} },
+        .{ ">", {} },              .{ "pick", {} },          .{ "slice", {} },
         .{ "index", {} },          .{ "range", {} },         .{ "range_inclusive", {} }, .{ "in.closed", {} },
         .{ "tuple", {} },          .{ "reshape", {} },       .{ "fill", {} },            .{ "full", {} },
         .{ "base", {} },           .{ "join", {} },          .{ "couple", {} },          .{ "distance", {} },

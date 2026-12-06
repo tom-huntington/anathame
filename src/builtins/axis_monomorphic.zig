@@ -211,18 +211,6 @@ pub fn debugshape(_: std.mem.Allocator, x: Value, _: Value) !Value {
     return x;
 }
 
-/// Print both arguments and return the right argument unchanged.
-pub fn debugr(a: std.mem.Allocator, x: Value, y: Value) !Value {
-    try @import("../logging.zig").printArguments(a, x, y, false, null);
-    return y;
-}
-
-/// Print both arguments and return the left argument unchanged.
-pub fn debugl(a: std.mem.Allocator, x: Value, y: Value) !Value {
-    try @import("../logging.zig").printArguments(a, x, y, false, null);
-    return x;
-}
-
 /// Print rows as Unicode strings and return the original numeric value.
 pub fn @"debug.str"(a: std.mem.Allocator, x: Value, _: Value) !Value {
     try @import("../logging.zig").printArguments(a, x, null, true, null);
