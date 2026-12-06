@@ -305,7 +305,7 @@ pub fn iota(a: std.mem.Allocator, x: Value, _: Value) !Value {
     return .{ .data = data, .shape = shape };
 }
 
-/// Extract integer-bearing lines as equally sized rows of a matrix.
+/// Extract integer-bearing lines as rows of a matrix, or a tuple of rows when their lengths differ.
 pub fn ints2d(a: std.mem.Allocator, x: Value, _: Value) !Value {
     return extractNumbers(a, x, true, true);
 }
@@ -324,7 +324,10 @@ pub fn extractNumbers(a: std.mem.Allocator, x: Value, matrix: bool, integers: bo
     if (x.tuple != null or x.shape.len > 1) return error.InvalidInput;
     var numbers: std.ArrayList(f64) = .empty;
     defer numbers.deinit(a);
+    var row_ends: std.ArrayList(usize) = .empty;
+    defer row_ends.deinit(a);
     var width: ?usize = null;
+    var ragged = false;
     var row_start: usize = 0;
     var rows: usize = 0;
     var number: f64 = 0;
@@ -349,11 +352,30 @@ pub fn extractNumbers(a: std.mem.Allocator, x: Value, matrix: bool, integers: bo
         if (matrix and character == '\n' and numbers.items.len > row_start) {
             const row_width = numbers.items.len - row_start;
             if (width) |expected| {
-                if (row_width != expected) return @import("../runtime.zig").shapeMismatch(@src().fn_name, &.{ .{ .data = numbers.items[0..expected], .shape = &.{expected} }, .{ .data = numbers.items[row_start..], .shape = &.{row_width} } });
+                if (row_width != expected) ragged = true;
             } else width = row_width;
             rows += 1;
             row_start = numbers.items.len;
+            try row_ends.append(a, row_start);
         }
+    }
+    // Rows of differing lengths become a tuple of row vectors, as split does.
+    if (ragged) {
+        const data = try numbers.toOwnedSlice(a);
+        errdefer a.free(data);
+        const pieces = try a.alloc(Value, rows);
+        var built: usize = 0;
+        errdefer {
+            for (pieces[0..built]) |piece| a.free(piece.shape);
+            a.free(pieces);
+        }
+        var start: usize = 0;
+        for (row_ends.items, pieces) |end, *piece| {
+            piece.* = .{ .data = data[start..end], .shape = try a.dupe(usize, &.{end - start}) };
+            built += 1;
+            start = end;
+        }
+        return .{ .tuple = pieces };
     }
     const shape = if (matrix)
         try a.dupe(usize, &.{ rows, width orelse 0 })
