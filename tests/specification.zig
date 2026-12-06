@@ -23,11 +23,11 @@ test "N and Nu combinator" {
 
 test "S and Sig combinators" {
     // s combinator 12.1 (f,g) = x -> g(f(x), x)
-    try expect_output("\\ sq |s couple", .{"2"}, "[4 2]"); // backslash \ starts new monadic scope
-    try expect_output("( sq |s couple )", .{"2"}, "[4 2]"); // parentheses denote monadic scope
+    try expect_output("\\ sq |sig couple", .{"2"}, "[4 2]"); // backslash \ starts new monadic scope
+    try expect_output("( sq |sig couple )", .{"2"}, "[4 2]"); // parentheses denote monadic scope
 
     // sig combinator 12.1 (f,g) = x -> g(x, f(x))
-    try expect_output("\\ sq |sig couple", .{"2"}, "[2 4]"); // backslash \ starts new monadic scope
+    try expect_output("\\ sq |s couple", .{"2"}, "[2 4]"); // backslash \ starts new monadic scope
 }
 
 test "Phi combinator" {
@@ -39,7 +39,7 @@ test "Phi combinator" {
     try expect_output("\\ uncons.vec Unc d2{add,1 sq couple}", .{"[1_2 3_4]"}, .{"[2_9 3_16]"});
     // prefix forms: comb(a b c) == (a |comb b c), comb{a b c} == {a |comb b c}
     try expect_output("\\ phi(take,2 drop,2 mul)", .{"[1 2 3 4]"}, .{"[3 8]"});
-    try expect_output("\\ sig(sum add)", .{"[1 2 3]"}, .{"[7 8 9]"});
+    try expect_output("\\ s(sum add)", .{"[1 2 3]"}, .{"[7 8 9]"});
 }
 
 test "Combinators" {
@@ -72,7 +72,7 @@ test "invalid syntax" {
     try invalid_syntax("\\ sq mul");
     try invalid_syntax("\\ Sort.by mul");
     try invalid_syntax("f =\\\\ Unc mul\n\\ Sort.by f");
-    try invalid_syntax("\\\\ mul |s mul"); // the scope is declared dyadic by s produces a monad
+    try invalid_syntax("\\\\ mul |sig mul"); // the scope is declared dyadic but sig produces a monad
     try invalid_syntax("mul |n couple"); // scope arity must be declared
 }
 
@@ -367,15 +367,15 @@ test "syntax" {
 
     // yeild macro
     try expect_output(
-        \\ \ add,1 ~> |s couple
+        \\ \ add,1 ~> |sig couple
     , "1", .{ "2", "[2 1]" });
 
     try expect_output(
-        \\ \ add,1 ~> |s couple |s mul
+        \\ \ add,1 ~> |sig couple |sig mul
     , "2", .{ "3", "[6 4]" });
 
     try expect_output(
-        \\ \ add,1 ~> |sig couple
+        \\ \ add,1 ~> |s couple
     , "1", .{ "2", "[1 2]" });
     try expect_output(
         \\ \\ mul ~> |phi1 sub couple
@@ -383,7 +383,7 @@ test "syntax" {
 }
 
 test "Filter.vec keeps vector components" {
-    try expect_output("\\ ((sum mod,2) |sig keep.vec)", "[1_2 3_5 5_6]", "[1_2 5_6]");
+    try expect_output("\\ ((sum mod,2) |s keep.vec)", "[1_2 3_5 5_6]", "[1_2 5_6]");
     try expect_output("Filter.vec (sum mod,2)", "[1_2 3_5 5_6]", "[1_2 5_6]");
     try expect_output("keep.vec", .{ "[1_2 3_5 5_6]", "[1 0 1]" }, "[1_2 5_6]");
     try expect_output("keep", .{ "[1_2 3_5 5_6]", "[0 0 1]" }, "[[] [] []]");

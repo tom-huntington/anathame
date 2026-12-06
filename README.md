@@ -17,8 +17,8 @@ The 3-function combinators check the first function's arity: `|d2`/`|x` take a m
 | :--- | :---: | :--- |
 | 11.1 | b, 𝒷 | b(f,g) = x -> g(f(x))    |
 | 21.2   | b₁ | b₁(f,g) = x y -> g(f(x, y)) |
-| 12.1 | s, 𝓈 | s(f,g) = x -> g(f(x), x) |
-| 12.1 | sig, σ | σ(f,g) = x -> g(x, f(x)) |
+| 12.1 | s, 𝓈 | s(f,g) = x -> g(x, f(x)) |
+| 12.1 | sig, σ | σ(f,g) = x -> g(f(x), x) |
 | 12.2 | d, 𝒹 | d(f,g) = x y -> g(x, f(y)) |
 | 12.2 | delta, δ | δ(f,g) = x y -> g(f(x), y) |
 | 12.2 | psi, ψ |  ψ(f,g) = x y -> g(f(x), f(y)) |
@@ -62,10 +62,10 @@ BothThen =Lambda\ _f |phi _g couple
 Scale = Lambda \lambda _f mul,_y
 \ Twice add,1 Scale,3 sq
 ```
-The standard library HOFs `Filter` (`Lambda\ _f |sig keep.comp`), `Pairwise` (`Lambda Stencil,2 _f`),
-`Sort.by` (`Lambda\ _f rise |sig select`) and `Fix` (`Lambda Repeat.comp,inf _f`) are defined the same way.
+The standard library HOFs `Filter` (`Lambda\ _f |s keep.comp`), `Pairwise` (`Lambda Stencil,2 _f`),
+`Sort.by` (`Lambda\ _f rise |s select`) and `Fix` (`Lambda Repeat.comp,inf _f`) are defined the same way.
 `Repeat,inf f` repeats `f` until its value stops changing.
-`Replaceif f` (`Lambda \lambda Each.comp _f |sig Switch identity kite,_y`) is dyadic: it replaces each component of `x`
+`Replaceif f` (`Lambda \lambda Each.comp _f |s Switch identity kite,_y`) is dyadic: it replaces each component of `x`
 for which `f` is truthy with `y`: `Replaceif,0 (mod,2)` on `[1 2 3 4]` is `[0 2 0 4]`; `Replaceif.vec` replaces vectors.
 
 `[{f g h}]` fans out to monadic functions: it calls each on its argument and returns the list of results,

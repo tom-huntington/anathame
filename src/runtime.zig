@@ -227,7 +227,7 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
         if (instruction == .combinator) {
             const kind = instruction.combinator.kind;
             retain_x = kind != .b;
-            reverse_arguments = kind == .sig or kind == .n or kind == .d;
+            reverse_arguments = kind == .s or kind == .n or kind == .d;
             retain_y = kind == .nu or kind == .delta;
             continue;
         }

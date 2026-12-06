@@ -1,8 +1,8 @@
 
 c = [47_29_56 30_59_35]
 parse = ints2d Each (Unc couple) Reduce join dec
-costs = unwhere 𝓈(transpose or) replace,[0_∞] (shape eye replace,[1_0 0_∞] |𝓈 min)
-\ parse costs power.mat.tropical,8 \ shape first sqrt dec |σ Debug eq slice,[5 :] where 
+costs = unwhere σ(transpose or) replace,[0_∞] (shape eye replace,[1_0 0_∞] |σ min)
+\ parse costs power.mat.tropical,8 \ shape first sqrt dec |𝓈 Debug eq slice,[5 :] where 
 
 # std imports
 # dec = sub,1

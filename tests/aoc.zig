@@ -14,8 +14,8 @@ test "day 1" {
         \\$ L82
     ,
         \\part1 =\ mod,100 count,0
-        \\part2 =\ sub,1 |s {div,100 floor Pairwise sub abs sum |psi add} |b div,2
-        \\ \ not_eq,@\n |sig Partition (uncons Unc d2{case,[@L_-1 @R_1] parse mul}) |b prepend,50 Partials add part1 ** part2
+        \\part2 =\ sub,1 |sig {div,100 floor Pairwise sub abs sum |psi add} |b div,2
+        \\ \ not_eq,@\n |s Partition (uncons Unc d2{case,[@L_-1 @R_1] parse mul}) |b prepend,50 Partials add part1 ** part2
     , "[3 6]", @src());
 }
 
@@ -27,7 +27,7 @@ test "day 2" {
     ,
         \\part1 =\ Rows (to_string re.Matches "^(\d+)\1$")
         \\part2 =\ Rows (to_string re.Matches "^(\d+)\1+$")
-        \\ \ not_eq,@, |sig Partition ints |b Rows (Unc range_inclusive Filter part1**part2 sum) sum
+        \\ \ not_eq,@, |s Partition ints |b Rows (Unc range_inclusive Filter part1**part2 sum) sum
     , "[1227775554 4174379265]", @src());
 }
 
@@ -42,7 +42,7 @@ test "day 3" {
     //const input = @embedFile("d3input.txt");
     try expected_result(example,
         \\ part1 =\ digits2d reverse combinations,2 antibase,10 Reduce max sum
-        \\ fn =\\ remaining, numb  -> remaining |> drop,-numb Reduce max ~> |sig indexin add,1 |sig drop
+        \\ fn =\\ remaining, numb  -> remaining |> drop,-numb Reduce max ~> |s indexin add,1 |s drop
         \\ part2 =\ digits2d Each.vec \ ({Flip Mapaccum {fn reverse} },reverse(iota(12)) ) reverse antibase,10
         \\ \ part1 ** (part2 sum)
     , "[357 3121910778619]", @src());
@@ -61,9 +61,9 @@ test "day 4" {
         \\$ .@@@@@@@@.
         \\$ @.@.@@@.@.
     ,
-        \\ part1 =\ convolve.same,[[3 3] 1 |> fill] greater,4 |s and
+        \\ part1 =\ convolve.same,[[3 3] 1 |> fill] greater,4 |sig and
         \\ part2 =\ Fix part1
-        \\ \ split,@\n eq,@@ \ part1**part2 |sig sub \ flatten sum
+        \\ \ split,@\n eq,@@ \ part1**part2 |s sub \ flatten sum
     , "[13 43]", @src());
 }
 
@@ -97,9 +97,9 @@ test "day 6" {
         \\$   6 98  215 314
         \\$ *   +   *   +  
     ,
-        \\ parseops =\ (split,@\n last.row \ not_eq,@ |sig Partition eq,@* flatten )
+        \\ parseops =\ (split,@\n last.row \ not_eq,@ |s Partition eq,@* flatten )
         \\ parsep1 =\ ints2d transpose
-        \\ parsep2 =\ split,@\n transpose \ eq,32 Reduce and not |sig Partition id \ ints squeeze
+        \\ parsep2 =\ split,@\n transpose \ eq,32 Reduce and not |s Partition id \ ints squeeze
         \\ \ parsep1**parsep2 |phi parseops Switch (Reduce add) (Reduce mul) sum
     , "[4277556 3263827]", @src());
 }
@@ -165,8 +165,8 @@ test "day 8" {
     try expected_result(input_env.@"0",
         \\ all_edges =\ length iota combinations,2
         \\ num_closest env=
-        \\ part1 =\ ints2d \ all_edges |sig select Reduce.r3 distance rise take,num_closest |phi all_edges Flip select adjacency_matrix \ transpose |s or \ shape eye |s or \ Fix mul.mat.boolean deduplicate.vec sum sort take,-3 Reduce mul
-        \\ part2 =\ ints2d \ Join Table quadrance (Fix mul.mat.minmax flatten Reduce max |sig indexin.mat) |sig select first Unc mul
+        \\ part1 =\ ints2d \ all_edges |s select Reduce.r3 distance rise take,num_closest |phi all_edges Flip select adjacency_matrix \ transpose |sig or \ shape eye |sig or \ Fix mul.mat.boolean deduplicate.vec sum sort take,-3 Reduce mul
+        \\ part2 =\ ints2d \ Join Table quadrance (Fix mul.mat.minmax flatten Reduce max |s indexin.mat) |s select first Unc mul
         \\ \ part1 ** part2
     , "[40 25272]", @src());
 }
@@ -188,7 +188,7 @@ test "day 9" {
         \\ proj =\ area negate
         \\ normalize =\ ApplyUnder sort transpose
         \\ optimize =\ Sort.by proj
-        \\ part2 =\ ints2d \ first.vec |sig join \ Pairwise couple.vec optimize normalize |phi (combinations.vec,2 optimize normalize) \\ green -> Find.mat ([[p q] [r s]] -> green |> MapFold.mat and (([[x y] [u v]] -> p<u && q<v && r>x && s>y ) not)  ) area
+        \\ part2 =\ ints2d \ first.vec |s join \ Pairwise couple.vec optimize normalize |phi (combinations.vec,2 optimize normalize) \\ green -> Find.mat ([[p q] [r s]] -> green |> MapFold.mat and (([[x y] [u v]] -> p<u && q<v && r>x && s>y ) not)  ) area
         \\ \ part1 ** part2
     , "[50 24]", @src());
 }
@@ -269,6 +269,6 @@ test "2022 day 13" {
         \\$ [1,[2,[3,[4,[5,6,0]]]],8,9]
     ;
     try expected_result(example,
-        \\ \ Split,"\n\n" (Split,@\n literal_eval.pad,0 Unc compare) eq,1 \ length iota add,1 |s mul sum
+        \\ \ Split,"\n\n" (Split,@\n literal_eval.pad,0 Unc compare) eq,1 \ length iota add,1 |sig mul sum
     , "13", @src());
 }

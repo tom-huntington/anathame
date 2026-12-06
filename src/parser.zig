@@ -74,11 +74,11 @@ pub const Pattern = union(enum) {
 /// is defined first. A `.comp` in the body takes the suffix of the call
 /// (`combinations.vec`), or none. fmt lists the ones a file uses.
 pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
-    .{ "Filter", "Lambda\\ _f |sig keep.comp" },
+    .{ "Filter", "Lambda\\ _f |s keep.comp" },
     .{ "Fix", "Lambda Repeat.comp,inf _f" },
     .{ "Pairwise", "Lambda Stencil,2 _f" },
-    .{ "Replaceif", "Lambda \\lambda Each.comp _f |sig Switch identity const,_y" },
-    .{ "Sort.by", "Lambda\\ _f rise |sig select" },
+    .{ "Replaceif", "Lambda \\lambda Each.comp _f |s Switch identity const,_y" },
+    .{ "Sort.by", "Lambda\\ _f rise |s select" },
     .{ "combinations", "\\lambda Tuples.comp,_y less" },
     .{ "all", "Fold,1 and" },
     .{ "any", "Fold,0 or" },

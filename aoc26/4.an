@@ -5,7 +5,7 @@ part2 =\ Filter not_eq,@\n solve
 
 # std imports
 # inc = add,1
-# Filter = Λ\ 𝕗 |σ keep.comp
+# Filter = Λ\ 𝕗 |𝓈 keep.comp
 # all = Fold,1 and
 # lines = split,@\n
 # sum = Fold,0 add
