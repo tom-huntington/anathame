@@ -1,12 +1,15 @@
-
-c = [47_29_56 30_59_35]
+targets = [47_29_56 30_59_35]
 edges =\ ints2d Each (Unc couple) Reduce join dec
 costs =\ unwhere σ(transpose or) replace,[0_∞] (shape eye replace,[1_0 0_∞] |σ min)
-sidelen =\ shape first sqrt dec
-middle =\ Reduce max min_index
-\ Diskcache (edges costs power.mat.tropical,128) \ (middle debug couple,:) |𝓈 slice 𝓈(sidelen eq where stride,2 join,2025 reshape,[∞ 1] debug) |𝓈 pick
+sidelen =\ Filter less,2026 length sqrt dec
+middle =\ replace,[∞_0] Reduce max replace,[0_∞] min_index
+sources =\ take,3 join.vec,[1 1 1]
+light2026 =\ slice,[: 2025] join,1 unsqueeze,-1
+transform =\ (sources inv.mat mul.mat^targets) |φ light2026 mul.mat round
+\ Diskcache (edges costs power.mat.tropical,128) \ (middle couple,:) |𝓈 slice (𝓈(sidelen eq) where take,2 reshape,[∞ 1] ) |𝓈 pick transform
 
 # std imports
 # dec = sub,1
+# Filter = Λ\ 𝕗 |𝓈 keep.comp
 # sqrt = power,0.5
 # min_index = \Reduce.comp min |𝓈 indexin
