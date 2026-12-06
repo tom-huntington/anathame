@@ -180,6 +180,19 @@ fn isWhitespace(number: f64) bool {
     };
 }
 
+/// Insert a length-1 axis into `x` at position `axis`, as numpy's expand_dims:
+/// `axis` ranges over 0..rank, and a negative `axis` counts from the end, so -1 adds a trailing axis.
+pub fn unsqueeze(a: std.mem.Allocator, x: Value, axis_: Value) !Value {
+    if (x.tuple != null or axis_.tuple != null) return error.ExpectedArray;
+    if (axis_.data.len != 1) return error.InvalidAxis;
+    const axis = axis_.data[0];
+    const rank: f64 = @floatFromInt(x.shape.len + 1);
+    if (!std.math.isFinite(axis) or @trunc(axis) != axis or axis >= rank or axis < -rank) return error.InvalidAxis;
+    const position: usize = if (axis < 0) @intFromFloat(rank + axis) else @intFromFloat(axis);
+    const one = [_]usize{1};
+    return .{ .data = x.data, .shape = try std.mem.concat(a, usize, &.{ x.shape[0..position], &one, x.shape[position..] }) };
+}
+
 /// Remove every length-one axis without changing the array's data.
 pub fn squeeze(a: std.mem.Allocator, x: Value, _: Value) !Value {
     if (x.tuple != null) return error.ExpectedArray;
