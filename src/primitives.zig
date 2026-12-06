@@ -44,7 +44,7 @@ pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "squeeze")) return 1;
     if (std.mem.eql(u8, name, "strip")) return 1;
     if (std.mem.eql(u8, name, "debug") or std.mem.eql(u8, name, "debugshape") or std.mem.eql(u8, name, "debug.str")) return 1;
-    if (std.mem.eql(u8, name, "not") or std.mem.eql(u8, name, "negate") or std.mem.eql(u8, name, "sign")) return 1;
+    if (std.mem.eql(u8, name, "not") or std.mem.eql(u8, name, "negate") or std.mem.eql(u8, name, "sign") or std.mem.eql(u8, name, "inv")) return 1;
     if (std.mem.eql(u8, name, "sort") or std.mem.eql(u8, name, "lexisort")) return 1;
     if (std.mem.eql(u8, name, "first") or std.mem.eql(u8, name, "second")) return 1;
     if (std.mem.eql(u8, name, "transpose") or std.mem.eql(u8, name, "last.row")) return 1;

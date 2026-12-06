@@ -54,7 +54,12 @@ pub fn sign(a: std.mem.Allocator, x: Value, _: Value) !Value {
     return unary(a, x, .sign);
 }
 
-fn unary(a: std.mem.Allocator, x: Value, comptime op: enum { floor, abs, negate, not, sign }) !Value {
+/// Reciprocal of each element: `[2 4] |> inv` is `[0.5 0.25]`. `inv.mat` inverts matrices instead.
+pub fn inv(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    return unary(a, x, .reciprocal);
+}
+
+fn unary(a: std.mem.Allocator, x: Value, comptime op: enum { floor, abs, negate, not, sign, reciprocal }) !Value {
     if (x.tuple != null) return error.InvalidInput;
     const data = try a.alloc(f64, x.data.len);
     for (x.data, data) |item, *output| output.* = switch (op) {
@@ -62,6 +67,7 @@ fn unary(a: std.mem.Allocator, x: Value, comptime op: enum { floor, abs, negate,
         .abs => @abs(item),
         .negate => -item,
         .not => 1 - item,
+        .reciprocal => 1 / item,
         .sign => if (std.math.isNan(item)) item else std.math.sign(item),
     };
     return .{ .data = data, .shape = try a.dupe(usize, x.shape) };

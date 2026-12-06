@@ -1012,6 +1012,40 @@ pub fn joinComponents(a: std.mem.Allocator, x_: Value, y_: Value, dimensions: us
     return .{ .data = data, .shape = try std.mem.concat(a, usize, &.{ pairs.shape[0 .. pairs.shape.len - 1], &joined, cell }) };
 }
 
+/// Invert each trailing 2x2 or 3x3 matrix of `x` (`inv.mat`); a singular matrix gives infinities or NaNs.
+pub fn invComponents(a: std.mem.Allocator, x: Value, dimensions: usize) !Value {
+    if (x.tuple != null) return error.ExpectedArray;
+    if (dimensions != 2 or x.shape.len < 2) return error.InvalidAxis;
+    const n = x.shape[x.shape.len - 1];
+    if (n != x.shape[x.shape.len - 2] or (n != 2 and n != 3)) return @import("../runtime.zig").shapeMismatch("inv.mat", &.{x});
+    const data = try a.alloc(f64, x.data.len);
+    var offset: usize = 0;
+    while (offset < data.len) : (offset += n * n) {
+        const m = x.data[offset..][0 .. n * n];
+        const out = data[offset..][0 .. n * n];
+        if (n == 2) {
+            const det = m[0] * m[3] - m[1] * m[2];
+            out[0] = m[3] / det;
+            out[1] = (0 - m[1]) / det;
+            out[2] = (0 - m[2]) / det;
+            out[3] = m[0] / det;
+        } else {
+            // The adjugate (transposed cofactors) divided by the determinant.
+            var adj: [9]f64 = undefined;
+            for (0..3) |i| for (0..3) |j| {
+                const r0 = (j + 1) % 3;
+                const r1 = (j + 2) % 3;
+                const c0 = (i + 1) % 3;
+                const c1 = (i + 2) % 3;
+                adj[i * 3 + j] = m[r0 * 3 + c0] * m[r1 * 3 + c1] - m[r0 * 3 + c1] * m[r1 * 3 + c0];
+            };
+            const det = m[0] * adj[0] + m[1] * adj[3] + m[2] * adj[6];
+            for (out, adj) |*o, v| o.* = v / det;
+        }
+    }
+    return .{ .data = data, .shape = try a.dupe(usize, x.shape) };
+}
+
 /// Repeat the lower-rank `v` cyclically to one rank-`dimensions` component of `other`.
 fn extendToComponent(a: std.mem.Allocator, v: Value, other: Value, dimensions: usize) !Value {
     const cell = other.shape[other.shape.len - dimensions ..];
