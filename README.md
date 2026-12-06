@@ -120,6 +120,7 @@ A `_` after a name or number is a strand separator, so strand placeholders as `_
 
 Supported types are f64 values, multidimensional f64 arrays, and tuples. 
 Strings are f64 code points. `debug.str`, `Debug.str` will print them as strings.
+`Debug f` prints the arguments and result of `f`; `Debug.shape f` prints only their shapes.
 
 `Diskcache f` is `f` cached between runs. The key is the sha256 of the source text of `f` as written, the input data and the input shapes (both inputs when `f` is dyadic); the result is stored in `.anathamecache/<key>`.
 It keeps the two most recently used results (an LRU cache of capacity 2): a hit refreshes the file's modification time, and a miss deletes every file but the most recently used before writing.
