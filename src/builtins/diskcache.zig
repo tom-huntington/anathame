@@ -21,8 +21,12 @@ pub fn call(memory: *ReservedBumpAllocator, d: @FieldType(Instruction, "diskcach
     const cwd = std.Io.Dir.cwd();
     const a = memory.allocator();
     if (cwd.readFileAlloc(io, path, a, .unlimited)) |bytes| {
-        // The modification time records the last use.
-        cwd.setTimestampsNow(io, path, .{}) catch {};
+        // The modification time records the last use: reading does not update it.
+        // (Dir.setTimestampsNow is unimplemented on Windows; File.setTimestamps works.)
+        if (cwd.openFile(io, path, .{ .mode = .read_write })) |file| {
+            defer file.close(io);
+            file.setTimestamps(io, .{ .modify_timestamp = .now }) catch {};
+        } else |_| {}
         var cursor: []const u8 = bytes;
         return deserialize(a, &cursor);
     } else |err| if (err != error.FileNotFound) return err;
