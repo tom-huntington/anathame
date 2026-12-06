@@ -966,6 +966,62 @@ pub fn coupleComponents(a: std.mem.Allocator, x: Value, y: Value, dimensions: us
     return .{ .data = data, .shape = try std.mem.concat(a, usize, &.{ pairs.shape, cell }) };
 }
 
+/// Join rank-`dimensions` components of `x` and `y` along the axis before them.
+/// An argument of rank `dimensions` is a single component, and one of lower rank repeats cyclically
+/// to fill a component, as in Uiua's join; the frames around that axis broadcast like numpy:
+/// `[1_2 5_6] [3 4] |> join.vec` is `[1_2 5_6 3_4]` and `[1_2 5_6] 0 |> join.vec` is `[1_2 5_6 0_0]`.
+pub fn joinComponents(a: std.mem.Allocator, x_: Value, y_: Value, dimensions: usize) !Value {
+    if (x_.tuple != null or y_.tuple != null) return error.ExpectedArray;
+    if (x_.shape.len < dimensions and y_.shape.len < dimensions) return error.InvalidAxis;
+    const x = if (x_.shape.len < dimensions) try extendToComponent(a, x_, y_, dimensions) else x_;
+    const y = if (y_.shape.len < dimensions) try extendToComponent(a, y_, x_, dimensions) else y_;
+    const cell = x.shape[x.shape.len - dimensions ..];
+    if (!std.mem.eql(usize, cell, y.shape[y.shape.len - dimensions ..])) return @import("../runtime.zig").shapeMismatch("join", &.{ x, y });
+    const Side = struct {
+        frame: []const usize,
+        count: usize,
+        fn of(v: Value, d: usize) @This() {
+            if (v.shape.len == d) return .{ .frame = &.{}, .count = 1 };
+            return .{ .frame = v.shape[0 .. v.shape.len - d - 1], .count = v.shape[v.shape.len - d - 1] };
+        }
+    };
+    const xs = Side.of(x, dimensions);
+    const ys = Side.of(y, dimensions);
+    var cell_size: usize = 1;
+    for (cell) |dim| cell_size = try std.math.mul(usize, cell_size, dim);
+    const x_block = try std.math.mul(usize, xs.count, cell_size);
+    const y_block = try std.math.mul(usize, ys.count, cell_size);
+    // Broadcast the frames as arrays of block indices, then copy the blocks they name.
+    const x_indices = try a.alloc(f64, frameSize(xs.frame));
+    defer a.free(x_indices);
+    const y_indices = try a.alloc(f64, frameSize(ys.frame));
+    defer a.free(y_indices);
+    for (x_indices, 0..) |*index, i| index.* = @floatFromInt(i);
+    for (y_indices, 0..) |*index, i| index.* = @floatFromInt(i);
+    const pairs = try @import("../primitives.zig").lookup("couple").?(a, .{ .data = x_indices, .shape = xs.frame }, .{ .data = y_indices, .shape = ys.frame });
+    const frames = pairs.data.len / 2;
+    const block = x_block + y_block;
+    const data = try a.alloc(f64, try std.math.mul(usize, frames, block));
+    for (0..frames) |i| {
+        const xi: usize = @intFromFloat(pairs.data[2 * i]);
+        const yi: usize = @intFromFloat(pairs.data[2 * i + 1]);
+        @memcpy(data[i * block ..][0..x_block], x.data[xi * x_block ..][0..x_block]);
+        @memcpy(data[i * block + x_block ..][0..y_block], y.data[yi * y_block ..][0..y_block]);
+    }
+    const joined = [_]usize{xs.count + ys.count};
+    return .{ .data = data, .shape = try std.mem.concat(a, usize, &.{ pairs.shape[0 .. pairs.shape.len - 1], &joined, cell }) };
+}
+
+/// Repeat the lower-rank `v` cyclically to one rank-`dimensions` component of `other`.
+fn extendToComponent(a: std.mem.Allocator, v: Value, other: Value, dimensions: usize) !Value {
+    const cell = other.shape[other.shape.len - dimensions ..];
+    if (!std.mem.endsWith(usize, cell, v.shape)) return @import("../runtime.zig").shapeMismatch("join", &.{ v, other });
+    const data = try a.alloc(f64, frameSize(cell));
+    if (v.data.len == 0 and data.len != 0) return @import("../runtime.zig").shapeMismatch("join", &.{ v, other });
+    for (data, 0..) |*item, i| item.* = v.data[i % v.data.len];
+    return .{ .data = data, .shape = cell };
+}
+
 fn frameSize(frame: []const usize) usize {
     var size: usize = 1;
     for (frame) |dim| size *= dim;

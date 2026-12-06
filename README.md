@@ -130,6 +130,7 @@ Dyadic pervasives broadcast like numpy: shapes align on trailing axes and length
 `couple` pairs its arguments componentwise along a new trailing axis and broadcasts the same way:
 `[1 2 3] [4 5 6] |> couple` is `[1_4 2_5 3_6]`, and `1 [2 3 4] |> couple` or `[1] [2 3 4] |> couple` is `[1_2 1_3 1_4]`.
 `couple.vec` pairs whole vectors instead (`[1 2] [3 4] |> couple.vec` is `[1_2 3_4]`), and `couple.mat` whole matrices; their frames broadcast.
+`join.vec` joins vectors along the axis before them, as Uiua's `join` does rows: `[1_2 5_6] [3 4] |> join.vec` is `[1_2 5_6 3_4]`. A lower-rank argument repeats to fill a vector (`[1_2] 0 |> join.vec` is `[1_2 0_0]`), and the frames broadcast.
 `power` raises `x` to the power `y` elementwise (`2 [1 2 3] |> power` is `[2 4 8]`).
 `log` is the logarithm of `x` in base `y` elementwise (`[8 9] [2 3] |> log` is `[3 2]`).
 `ApplyUnder` undoes `log,b` with its anti inverse `Flip,b power` (`b` raised to the result), and `Flip,b power` with `log,b`: `ApplyUnder add,1 log,2` on `[4 8]` is `[8 16]`.

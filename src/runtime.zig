@@ -747,6 +747,9 @@ fn componentOperation(memory: *ReservedBumpAllocator, c: @FieldType(@import("par
     }
     if (c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "couple"))
         return @import("builtins/axis_polymorphic.zig").coupleComponents(memory.allocator(), x, y, c.dimensions orelse return error.InvalidAxis);
+    if ((c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "join")) or
+        (c.function.* == .partial and std.mem.eql(u8, c.function.partial.name, "join")))
+        return @import("builtins/axis_polymorphic.zig").joinComponents(memory.allocator(), x, if (c.function.* == .partial) c.function.partial.argument else y, c.dimensions orelse return error.InvalidAxis);
     if (x.tuple != null) return error.ExpectedArray;
     if (x.shape.len < c.type_shape.len or
         !std.mem.eql(usize, x.shape[x.shape.len - c.type_shape.len ..], c.type_shape)) return error.ShapeMismatch;
