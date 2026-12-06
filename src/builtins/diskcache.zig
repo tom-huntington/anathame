@@ -1,6 +1,6 @@
 //! `Diskcache f`: f, cached between runs in `.anathamecache/`. The file name is
-//! sha256(source of f ++ input data ++ input shape). Only the latest result is
-//! kept (a single-entry cache): a miss deletes the folder before writing.
+//! sha256(source of f ++ input data ++ input shape). Only the two most recently
+//! used results are kept (an LRU cache of capacity 2): a miss deletes the older ones.
 const std = @import("std");
 const runtime = @import("../runtime.zig");
 const Value = runtime.Value;
@@ -21,17 +21,39 @@ pub fn call(memory: *ReservedBumpAllocator, d: @FieldType(Instruction, "diskcach
     const cwd = std.Io.Dir.cwd();
     const a = memory.allocator();
     if (cwd.readFileAlloc(io, path, a, .unlimited)) |bytes| {
+        // The modification time records the last use.
+        cwd.setTimestampsNow(io, path, .{}) catch {};
         var cursor: []const u8 = bytes;
         return deserialize(a, &cursor);
     } else |err| if (err != error.FileNotFound) return err;
 
     const result = try runtime.evaluateScope(memory, &.{d.function.*}, x, y);
-    cwd.deleteTree(io, folder) catch {};
     try cwd.createDirPath(io, folder);
+    try keepMostRecent(a, io, cwd);
     var bytes: std.Io.Writer.Allocating = .init(a);
     try serialize(&bytes.writer, result);
     try cwd.writeFile(io, .{ .sub_path = path, .data = bytes.written() });
     return result;
+}
+
+/// Delete every entry but the most recently used, making room for the one about to be written.
+fn keepMostRecent(a: std.mem.Allocator, io: std.Io, cwd: std.Io.Dir) !void {
+    var dir = try cwd.openDir(io, folder, .{ .iterate = true });
+    defer dir.close(io);
+    var names: std.ArrayList([]const u8) = .empty;
+    var newest: ?usize = null;
+    var newest_time: i96 = undefined;
+    var entries = dir.iterate();
+    while (try entries.next(io)) |entry| {
+        if (entry.kind != .file) continue;
+        const time = (try dir.statFile(io, entry.name, .{})).mtime.nanoseconds;
+        if (newest == null or time > newest_time) {
+            newest = names.items.len;
+            newest_time = time;
+        }
+        try names.append(a, try a.dupe(u8, entry.name));
+    }
+    for (names.items, 0..) |name, i| if (i != newest) try dir.deleteFile(io, name);
 }
 
 fn hashValue(hasher: *std.crypto.hash.sha2.Sha256, value: Value) void {
