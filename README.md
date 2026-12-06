@@ -65,7 +65,7 @@ Scale = Lambda \lambda _f mul,_y
 The standard library HOFs `Filter` (`Lambda\ _f |sig keep.comp`), `Pairwise` (`Lambda Stencil,2 _f`),
 `Sort.by` (`Lambda\ _f rise |sig select`) and `Fix` (`Lambda Repeat.comp,inf _f`) are defined the same way.
 `Repeat,inf f` repeats `f` until its value stops changing.
-`Replaceif f` (`Lambda \lambda Each.comp _f |sig Switch identity const,_y`) is dyadic: it replaces each component of `x`
+`Replaceif f` (`Lambda \lambda Each.comp _f |sig Switch identity kite,_y`) is dyadic: it replaces each component of `x`
 for which `f` is truthy with `y`: `Replaceif,0 (mod,2)` on `[1 2 3 4]` is `[0 2 0 4]`; `Replaceif.vec` replaces vectors.
 
 `[{f g h}]` fans out to monadic functions: it calls each on its argument and returns the list of results,

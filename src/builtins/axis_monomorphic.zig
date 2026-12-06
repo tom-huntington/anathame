@@ -760,6 +760,12 @@ pub fn id(_: std.mem.Allocator, x: Value, _: Value) !Value {
     return x;
 }
 
-pub fn @"const"(_: std.mem.Allocator, _: Value, y: Value) !Value {
+/// Kite (KI): return the second argument.
+pub fn kite(_: std.mem.Allocator, _: Value, y: Value) !Value {
     return y;
+}
+
+/// Kestrel (K): return the first argument.
+pub fn kestrel(_: std.mem.Allocator, x: Value, _: Value) !Value {
+    return x;
 }
