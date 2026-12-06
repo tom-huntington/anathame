@@ -124,6 +124,8 @@ Dyadic pervasives broadcast like numpy: shapes align on trailing axes and length
 `[1 2 3] [4 5 6] |> couple` is `[1_4 2_5 3_6]`, and `1 [2 3 4] |> couple` or `[1] [2 3 4] |> couple` is `[1_2 1_3 1_4]`.
 `couple.vec` pairs whole vectors instead (`[1 2] [3 4] |> couple.vec` is `[1_2 3_4]`), and `couple.mat` whole matrices; their frames broadcast.
 `power` raises `x` to the power `y` elementwise (`2 [1 2 3] |> power` is `[2 4 8]`).
+`log` is the logarithm of `x` in base `y` elementwise (`[8 9] [2 3] |> log` is `[3 2]`).
+`ApplyUnder` undoes `log,b` with its anti inverse `Flip,b power` (`b` raised to the result), and `Flip,b power` with `log,b`: `ApplyUnder add,1 log,2` on `[4 8]` is `[8 16]`.
 `power.mat` is the matrix power by repeated squaring: `A k |> power.mat` is A^k for each trailing square matrix of `A`, with `k` a non-negative integer.
 `mul.mat` and `power.mat` take a semiring suffix: `.boolean` (or, and), `.tropical` (min, add), `.arctic` (max, add), `.bottleneck` (max, min) and `.minmax` (min, max). For example `A k |> power.mat.tropical` gives the shortest paths that use exactly `k` edges.
 Explicit axis selection is done with `.component` syntax.
