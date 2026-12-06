@@ -36,6 +36,8 @@ pub const Instruction = union(enum) {
     uny: *const Instruction,
     debug: *const Instruction,
     debugshape: *const Instruction,
+    /// `Diskcache f`: f, cached on disk under a hash of `code` (the source of f) and the inputs.
+    diskcache: struct { function: *const Instruction, code: []const u8 },
     reduce: *const Instruction,
     fold: *const Instruction,
     map_accum: struct { map: *const Instruction, update: ?*const Instruction },
@@ -345,7 +347,10 @@ fn isClose(token: []const u8) bool {
 
 fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: bool, root: bool, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror![]const Instruction {
     var result: std.ArrayList(Instruction) = .empty;
-    while (try lexer.next()) |next_token| {
+    // The source text of each item in `result`, so `Diskcache` can key on the code of its operand.
+    var spans: std.ArrayList([]const u8) = .empty;
+    var item_start = lexer.offset;
+    while (try lexer.next()) |next_token| : (try syncSpans(a, &spans, result.items.len, lexer.source, &item_start, lexer.offset)) {
         var token = next_token;
         if (combinatorLambdaPrefix(token, names)) |prefix| {
             lexer.offset -= token.len - prefix.len;
@@ -401,7 +406,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         if (isClose(token)) {
             if (close == null or !std.mem.eql(u8, token, close.?)) return error.InvalidSyntax;
             if (implicit) lexer.offset -= token.len;
-            return bindFunctions(a, result.items, !root);
+            return bindFunctions(a, result.items, !root, spans.items);
         }
         const monadic = std.mem.eql(u8, token, "(") or std.mem.eql(u8, token, "\\");
         const dyadic = std.mem.eql(u8, token, "{") or std.mem.eql(u8, token, "\\\\");
@@ -706,7 +711,20 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
     }
     if (close != null and !implicit) return error.InvalidSyntax;
     if (result.items.len > 0 and result.items[result.items.len - 1] == .combinator) return error.ExpectedFunction;
-    return bindFunctions(a, result.items, !root);
+    return bindFunctions(a, result.items, !root, spans.items);
+}
+
+/// Give the items appended to `result` since the last call the source consumed since then.
+fn syncSpans(a: std.mem.Allocator, spans: *std.ArrayList([]const u8), len: usize, source: []const u8, start: *usize, end: usize) !void {
+    if (spans.items.len > len) spans.shrinkRetainingCapacity(len);
+    while (spans.items.len < len) try spans.append(a, source[start.*..end]);
+    start.* = end;
+}
+
+/// The source text from the start of `first` to the end of `last`, which are spans of one source.
+fn joinSpans(first: []const u8, last: []const u8) []const u8 {
+    const length = @intFromPtr(last.ptr) + last.len - @intFromPtr(first.ptr);
+    return std.mem.trim(u8, first.ptr[0..length], " \t\r\n");
 }
 // `[{f g h}]`, or `⟦f g h⟧`, fans out to monadic functions: x -> [f(x) g(x) h(x)].
 // Each item is one function; a combination of functions needs its own scope: `[{sum (sort first)}]`.
@@ -913,7 +931,7 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
 }
 
 // Fold from the right after partial applications have been parsed.
-fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: bool) anyerror![]const Instruction {
+fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: bool, input_spans: ?[]const []const u8) anyerror![]const Instruction {
     // Lift grouped function alternatives so subsequent functions compose with
     // each branch. Keep the outermost scope as the program arity declaration.
     var prepared: std.ArrayList(Instruction) = .empty;
@@ -955,6 +973,8 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
         try expanded.append(a, instruction);
     }
     const instructions = expanded.items;
+    // Merging function alternatives shifts the items, so their spans no longer line up.
+    const spans = if (input_spans) |s| (if (s.len == instructions.len) s else null) else null;
     var dimensions: std.ArrayList(usize) = .empty;
     var count: usize = 1;
     var function_alternatives = false;
@@ -986,14 +1006,19 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
                     }
                 }
             }
-            branch.* = try bindFunctions(a, selected, false);
+            branch.* = try bindFunctions(a, selected, false, spans);
         }
         if (!function_alternatives) std.mem.reverse(usize, dimensions.items);
         return a.dupe(Instruction, &.{.{ .superposition = .{ .branches = branches, .shape = try dimensions.toOwnedSlice(a), .function_alternatives = function_alternatives } }});
     }
     var result: std.ArrayList(Instruction) = .empty;
+    // starts[k] is the index of the leftmost instruction that result.items[k] was bound from.
+    var starts: std.ArrayList(usize) = .empty;
     var i = instructions.len;
-    while (i > 0) {
+    while (i > 0) : ({
+        if (starts.items.len > result.items.len) starts.shrinkRetainingCapacity(result.items.len);
+        while (starts.items.len < result.items.len) try starts.append(a, i);
+    }) {
         i -= 1;
         var instruction = instructions[i];
         if (instruction == .scope and instruction.scope.macro_definition != null) {
@@ -1134,6 +1159,20 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
                 focused.* = bound;
                 try result.append(a, .{ .applied = .{ .function = focused, .argument = instruction.partial.argument } });
             } else try result.append(a, bound);
+        } else if (std.mem.eql(u8, name, "Diskcache")) {
+            if (instruction == .partial) return error.WrongNumberOfArguments;
+            const operand = result.pop() orelse return error.ExpectedFunction;
+            if (isValue(operand) or operand == .combinator) return error.ExpectedFunction;
+            _ = @import("runtime.zig").functionArity(operand) orelse return error.ExpectedFunction;
+            // The operand was bound from the instructions after `Diskcache` up to the next unconsumed one.
+            const s = spans orelse {
+                std.debug.print("Diskcache cannot find the source of its function here; give it a scope: `Diskcache (...)`.\n", .{});
+                return error.InvalidSyntax;
+            };
+            const last = if (result.items.len > 0) starts.items[result.items.len - 1] - 1 else instructions.len - 1;
+            const function = try a.create(Instruction);
+            function.* = operand;
+            try result.append(a, .{ .diskcache = .{ .function = function, .code = try a.dupe(u8, joinSpans(s[i + 1], s[last])) } });
         } else if (std.mem.eql(u8, name, "Debug") or std.mem.eql(u8, name, "Debugshape")) {
             const operand = result.pop() orelse return error.ExpectedFunction;
             const arity = @import("runtime.zig").functionArity(operand) orelse return error.ExpectedFunction;

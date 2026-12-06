@@ -296,6 +296,13 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             retain_x = false;
             continue;
         }
+        if (instruction == .diskcache) {
+            const temporary = try @import("builtins/diskcache.zig").call(memory, instruction.diskcache, first_argument, second_argument);
+            result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
+            first_function = false;
+            retain_x = false;
+            continue;
+        }
         if (instruction == .debug or instruction == .debugshape) {
             const shapes = instruction == .debugshape;
             const function = if (shapes) instruction.debugshape.* else instruction.debug.*;
@@ -547,6 +554,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .pad, .reshape_fill, .each_fill => 2,
         .partial, .applied, .dynamic_applied => 1,
         .debug, .debugshape => |f| functionArity(f.*),
+        .diskcache => |d| functionArity(d.function.*),
         .under => |u| functionArity(u.function.*),
         .tuples => 2,
         .scope => |scope| scope.arity,

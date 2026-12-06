@@ -117,6 +117,10 @@ A `_` after a name or number is a strand separator, so strand placeholders as `_
 
 Supported types are f64 values, multidimensional f64 arrays, and tuples. 
 Strings are f64 code points. `debug.str`, `Debug.str` will print them as strings.
+
+`Diskcache f` is `f` cached between runs. The key is the sha256 of the source text of `f` as written, the input data and the input shapes (both inputs when `f` is dyadic); the result is stored in `.anathamecache/<key>`.
+It is a single-entry cache: a miss deletes `.anathamecache/` before writing, so only the latest result is kept.
+Only the text of the operand is hashed: in `Diskcache helper`, editing the definition of `helper` does not invalidate the cache, `Diskcache (...)` with the code inline does.
 Anathame will eventually support all of uiua's builtins. Uiua's range is renamed iota.
 Unlike Uiua and BQN which are leading axis, Anathame is trailing axis.
 Dyadic pervasives broadcast like numpy: shapes align on trailing axes and length-1 axes stretch to match.
