@@ -769,12 +769,16 @@ fn printArityInstruction(instruction: Instruction) void {
     }
 }
 
-// Arities of the functions an explicit combinator takes after itself.
-fn combinatorOperandArities(kind: Combinator) []const usize {
+// Arity pattern of an explicit combinator, as in the README table: the
+// function before it, then each function operand after it.
+fn combinatorArities(kind: Combinator) []const usize {
     return switch (kind) {
-        .s, .sig, .n, .nu, .d, .delta, .psi => &.{2},
-        .phi, .d2, .chi => &.{ 1, 2 },
-        .phi1, .x => &.{ 2, 2 },
+        .s, .sig, .d, .delta, .psi => &.{ 1, 2 },
+        .n, .nu => &.{ 2, 2 },
+        .phi, .d2 => &.{ 1, 1, 2 },
+        .x => &.{ 1, 2, 2 },
+        .chi => &.{ 2, 1, 2 },
+        .phi1 => &.{ 2, 2, 2 },
         .b, .w, .c => &.{},
     };
 }
@@ -800,30 +804,43 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
     // Arity of the leading function chain, before any explicit combinator.
     var prefix_arity: ?usize = null;
     var seen_combinator = false;
-    var operand_arities: []const usize = &.{};
     for (body, 0..) |instruction, index| {
         if (instruction == .combinator) {
             if (instruction.combinator.yeild and explicit_operands != 0) return error.ExpectedFunction;
-            // d2/x take a monadic first function, chi/phi1 a dyadic one.
-            const expected_prefix: ?usize = switch (instruction.combinator.kind) {
-                .d2, .x => 1,
-                .chi, .phi1 => 2,
-                else => null,
-            };
-            if (expected_prefix) |expected| if (!seen_combinator) if (prefix_arity) |actual| if (actual != expected) {
-                const kind = instruction.combinator.kind;
-                const counterpart: []const u8 = switch (kind) {
-                    .d2 => "chi",
-                    .chi => "d2",
-                    .x => "phi1",
-                    .phi1 => "x",
-                    else => unreachable,
+            // Check the whole arity pattern: the function before the combinator
+            // (the composed prefix) and each function operand after it.
+            const kind = instruction.combinator.kind;
+            const expected = combinatorArities(kind);
+            if (expected.len > 0) {
+                var got: [3]?usize = .{ null, null, null };
+                got[0] = if (seen_combinator) declared else prefix_arity;
+                for (1..expected.len) |i| {
+                    if (index + i < body.len) got[i] = @import("runtime.zig").functionArity(body[index + i]);
+                }
+                var mismatch = false;
+                for (expected, 0..) |arity, i| if (got[i]) |actual| if (actual != arity) {
+                    mismatch = true;
                 };
-                std.debug.print("WrongNumberOfArguments: combinator |{s} expects a {s} first function, got ", .{ @tagName(kind), if (expected == 1) "monadic" else "dyadic" });
-                printArityInstruction(body[0]);
-                std.debug.print(" (arity {d}). Use |{s} instead.\n", .{ actual, counterpart });
-                return error.WrongNumberOfArguments;
-            };
+                if (mismatch) {
+                    std.debug.print("WrongNumberOfArguments: |{s} expects arities [", .{@tagName(kind)});
+                    for (expected, 0..) |arity, i| std.debug.print("{s}{d}", .{ if (i > 0) " " else "", arity });
+                    std.debug.print("] got arities [", .{});
+                    for (got[0..expected.len], 0..) |arity, i| {
+                        if (i > 0) std.debug.print(" ", .{});
+                        if (arity) |n| std.debug.print("{d}", .{n}) else std.debug.print("?", .{});
+                    }
+                    std.debug.print("]\n", .{});
+                    const counterpart: ?[]const u8 = switch (kind) {
+                        .d2 => "chi",
+                        .chi => "d2",
+                        .x => "phi1",
+                        .phi1 => "x",
+                        else => null,
+                    };
+                    if (counterpart) |name| if (got[0] != null and got[0].? != expected[0]) std.debug.print("  Use |{s} for a {s} first function.\n", .{ name, if (got[0].? == 1) "monadic" else "dyadic" });
+                    return error.WrongNumberOfArguments;
+                }
+            }
             seen_combinator = true;
             argument_source = null;
             active_combinator = @tagName(instruction.combinator.kind);
@@ -833,7 +850,6 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
                 else => 1,
             };
             available = if (instruction.combinator.kind == .b) 1 else 2;
-            operand_arities = combinatorOperandArities(instruction.combinator.kind);
             continue;
         }
         if (index == 0) prefix_arity = @import("runtime.zig").functionArity(instruction);
@@ -841,16 +857,7 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
         // A literal pipeline supplies its own arguments, independent of this scope.
         const self_supplied = instruction == .scope and instruction.scope.default_arguments != null;
         if (explicit_operands > 0 and available == 2) {
-            const position = operand_arities.len - explicit_operands;
             explicit_operands -= 1;
-            if (position < operand_arities.len) if (@import("runtime.zig").functionArity(instruction)) |actual| if (actual != operand_arities[position]) {
-                std.debug.print("WrongNumberOfArguments: combinator |{s} expects arities [", .{active_combinator});
-                for (operand_arities, 0..) |expected, i| std.debug.print("{s}{d}", .{ if (i > 0) " " else "", expected });
-                std.debug.print("] for its function operands, but operand {d} ", .{position + 1});
-                printArityInstruction(instruction);
-                std.debug.print(" has arity {d}.\n", .{actual});
-                return error.WrongNumberOfArguments;
-            };
         } else if (if (self_supplied) null else @import("runtime.zig").functionArity(instruction)) |arity| {
             if (arity > available) {
                 if (argument_source) |source| {
