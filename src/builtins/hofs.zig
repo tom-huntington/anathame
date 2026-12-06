@@ -600,7 +600,13 @@ pub fn scan(memory: *ReservedBumpAllocator, x: Value, seed: ?Value, function: *c
 /// Left fold independently along each trailing-axis vector.
 pub fn reduce(memory: *ReservedBumpAllocator, x: Value, seed: ?Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
     if (functionArity(function.*) != 2) return error.WrongNumberOfArguments;
-    if (x.tuple != null) return error.ExpectedArray;
+    // Tuples fold left over their items, e.g. Reduce join concatenates them.
+    if (x.tuple) |items| {
+        if (items.len == 0) return seed orelse error.EmptyArray;
+        var accumulator = seed orelse items[0];
+        for (items[if (seed != null) 0 else 1..]) |item| accumulator = try evaluateScope(memory, &.{function.*}, accumulator, item);
+        return accumulator;
+    }
     if (seed) |initial| {
         const input = if (x.shape.len == 0) Value{ .data = x.data, .shape = &.{1} } else x;
         return seededFold(memory, input, initial, function, input.shape.len - 1, true, false, false);
