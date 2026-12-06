@@ -1,10 +1,12 @@
 
 c = [47_29_56 30_59_35]
-parse = ints2d Each (Unc couple) Reduce join dec
-costs = unwhere σ(transpose or) replace,[0_∞] (shape eye replace,[1_0 0_∞] |σ min)
-\ parse costs power.mat.tropical,8 \ shape first sqrt dec |𝓈 Debug eq slice,[5 :] where 
+edges =\ ints2d Each (Unc couple) Reduce join dec
+costs =\ unwhere σ(transpose or) replace,[0_∞] (shape eye replace,[1_0 0_∞] |σ min)
+sidelen =\ shape first sqrt dec
+middle =\ Reduce max min_index
+\ Diskcache (edges costs power.mat.tropical,128) \ (middle debug couple,:) |𝓈 slice 𝓈(sidelen eq where stride,2 join,2025 reshape,[∞ 1] debug) |𝓈 pick
 
 # std imports
 # dec = sub,1
 # sqrt = power,0.5
-# inc = add,1
+# min_index = \Reduce.comp min |𝓈 indexin
