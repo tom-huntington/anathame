@@ -88,7 +88,7 @@ pub fn min(a: std.mem.Allocator, x: Value, y: Value) !Value {
 }
 
 /// `x` raised to the power `y`, elementwise with numpy broadcasting.
-pub fn exponentiate(a: std.mem.Allocator, x: Value, y: Value) !Value {
+pub fn power(a: std.mem.Allocator, x: Value, y: Value) !Value {
     return arithmetic(a, x, y, .power);
 }
 

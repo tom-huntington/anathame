@@ -93,6 +93,7 @@ pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
     .{ "rsub", "Flip sub" },
     .{ "dot_product", "InnerProduct add mul" },
     .{ "half", "div,2" },
+    .{ "sqrt", "power,0.5" },
 });
 
 fn defineStd(a: std.mem.Allocator, name: []const u8, names: *std.StringHashMapUnmanaged(Instruction)) !void {

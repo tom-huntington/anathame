@@ -88,8 +88,8 @@ inline fn apply(comptime op: Function, x: f64, y: f64) f64 {
     unreachable;
 }
 
-/// Semirings for `mul.mat.<name>` and `exponentiate.mat.<name>`, as (reduce, combine) pairs.
-/// Plain `mul.mat` and `exponentiate.mat` use the ordinary (add, mul) semiring.
+/// Semirings for `mul.mat.<name>` and `power.mat.<name>`, as (reduce, combine) pairs.
+/// Plain `mul.mat` and `power.mat` use the ordinary (add, mul) semiring.
 const semirings = .{
     .{ "boolean", "or", "and" }, // reachability, transitive closure
     .{ "tropical", "min", "add" }, // shortest paths
@@ -101,12 +101,12 @@ const semirings = .{
 pub fn lookup(name: []const u8) ?Function {
     if (std.mem.eql(u8, name, "mul.c")) return complex;
     if (std.mem.eql(u8, name, "mul.mat")) return product(&scalar.add, &scalar.mul);
-    if (std.mem.eql(u8, name, "exponentiate.mat")) return matrixPower(&scalar.add, &scalar.mul);
+    if (std.mem.eql(u8, name, "power.mat")) return matrixPower(&scalar.add, &scalar.mul);
     inline for (semirings) |semiring| {
         const reduce = &@field(scalar, semiring[1]);
         const combine = &@field(scalar, semiring[2]);
         if (std.mem.eql(u8, name, "mul.mat." ++ semiring[0])) return product(reduce, combine);
-        if (std.mem.eql(u8, name, "exponentiate.mat." ++ semiring[0])) return matrixPower(reduce, combine);
+        if (std.mem.eql(u8, name, "power.mat." ++ semiring[0])) return matrixPower(reduce, combine);
     }
     if (!std.mem.startsWith(u8, name, "InnerProduct.")) return null;
     const suffix = name[13..];
@@ -137,7 +137,7 @@ fn complex(a: std.mem.Allocator, x: Value, y: Value) !Value {
     return .{ .data = data, .shape = try a.dupe(usize, big.shape) };
 }
 
-/// `A k |> exponentiate.mat` is the matrix power A^k by repeated squaring, for every
+/// `A k |> power.mat` is the matrix power A^k by repeated squaring, for every
 /// trailing square matrix of `x`. `k` must be a non-negative integer; A^0 is the semiring's
 /// identity matrix: `combine`'s identity on the diagonal and `reduce`'s elsewhere.
 fn matrixPower(comptime reduce: Function, comptime combine: Function) Function {
@@ -150,7 +150,7 @@ fn matrixPower(comptime reduce: Function, comptime combine: Function) Function {
                 number >= 0x1p63) return error.InvalidInput;
             const power: u64 = @intFromFloat(number);
             if (x.shape.len < 2 or x.shape[x.shape.len - 1] != x.shape[x.shape.len - 2]) {
-                std.debug.print("exponentiate.mat ShapeMismatch: expected square matrices, got shape {any}\n", .{x.shape});
+                std.debug.print("power.mat ShapeMismatch: expected square matrices, got shape {any}\n", .{x.shape});
                 return error.ShapeMismatch;
             }
             const n = x.shape[x.shape.len - 1];
