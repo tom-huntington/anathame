@@ -92,10 +92,23 @@ const ArithmeticOp = enum { add, multiply, subtract, divide, modulo, equal, not_
 /// Numpy-style broadcasting: shapes align on trailing axes, missing leading
 /// axes repeat, and a length-1 axis stretches to match the other argument.
 fn arithmetic(a: std.mem.Allocator, x: Value, y: Value, comptime op: ArithmeticOp) !Value {
+    const Combine = struct {
+        fn f(l: f64, r: f64, out: *[1]f64) void {
+            out[0] = scalar(op, l, r);
+        }
+    };
+    return broadcastZip(a, x, y, "arithmetic", 1, Combine.f);
+}
+
+/// Broadcast `x` and `y` to a common shape (numpy rules) and call `combine` on each pair of
+/// elements. Each call writes `width` values; when `width` exceeds 1 they form a new trailing axis.
+pub fn broadcastZip(a: std.mem.Allocator, x: Value, y: Value, comptime context: []const u8, comptime width: usize, comptime combine: fn (f64, f64, *[width]f64) void) !Value {
     if (x.tuple != null or y.tuple != null) return error.InvalidInput;
     const rank = @max(x.shape.len, y.shape.len);
-    const shape = try a.alloc(usize, rank);
+    const extra: usize = if (width == 1) 0 else 1;
+    const shape = try a.alloc(usize, rank + extra);
     errdefer a.free(shape);
+    if (extra == 1) shape[rank] = width;
     // Element strides into each argument; zero along broadcast axes.
     const strides = try a.alloc(usize, 2 * rank);
     defer a.free(strides);
@@ -108,15 +121,15 @@ fn arithmetic(a: std.mem.Allocator, x: Value, y: Value, comptime op: ArithmeticO
         k -= 1;
         const xd = trailingDim(x.shape, rank, k);
         const yd = trailingDim(y.shape, rank, k);
-        shape[k] = if (xd == yd or yd == 1) xd else if (xd == 1) yd else return @import("../runtime.zig").shapeMismatch(@src().fn_name, &.{ x, y });
+        shape[k] = if (xd == yd or yd == 1) xd else if (xd == 1) yd else return @import("../runtime.zig").shapeMismatch(context, &.{ x, y });
         x_strides[k] = if (xd == 1) 0 else x_stride;
         y_strides[k] = if (yd == 1) 0 else y_stride;
         x_stride *= xd;
         y_stride *= yd;
     }
     var count: usize = 1;
-    for (shape) |d| count *= d;
-    const data = try a.alloc(f64, count);
+    for (shape[0..rank]) |d| count *= d;
+    const data = try a.alloc(f64, count * width);
     errdefer a.free(data);
     if (count == 0) return .{ .data = data, .shape = shape };
     const index = try a.alloc(usize, rank);
@@ -124,8 +137,8 @@ fn arithmetic(a: std.mem.Allocator, x: Value, y: Value, comptime op: ArithmeticO
     @memset(index, 0);
     var xi: usize = 0;
     var yi: usize = 0;
-    for (data) |*d| {
-        d.* = scalar(op, x.data[xi], y.data[yi]);
+    for (0..count) |i| {
+        combine(x.data[xi], y.data[yi], data[i * width ..][0..width]);
         // Advance the multi-index like an odometer, last axis fastest.
         var j = rank;
         while (j > 0) {

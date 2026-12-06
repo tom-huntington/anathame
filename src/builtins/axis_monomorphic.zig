@@ -757,16 +757,15 @@ pub fn join(a: std.mem.Allocator, x: Value, y: Value) !Value {
     return .{ .data = data, .shape = shape };
 }
 
+/// Pair `x` and `y` componentwise along a new trailing axis of length 2, broadcasting like numpy:
+/// `[1 2 3] [4 5 6]` gives `[1_4 2_5 3_6]` and `1 [2 3 4]` gives `[1_2 1_3 1_4]`.
 pub fn couple(a: std.mem.Allocator, x: Value, y: Value) !Value {
-    if (x.tuple != null or y.tuple != null) return error.InvalidInput;
-    if (!std.mem.eql(usize, x.shape, y.shape)) return @import("../runtime.zig").shapeMismatch(@src().fn_name, &.{ x, y });
-    const shape = try a.alloc(usize, x.shape.len + 1);
-    shape[0] = 2;
-    @memcpy(shape[1..], x.shape);
-    const data = try a.alloc(f64, x.data.len + y.data.len);
-    @memcpy(data[0..x.data.len], x.data);
-    @memcpy(data[x.data.len..], y.data);
-    return .{ .data = data, .shape = shape };
+    const Pair = struct {
+        fn f(l: f64, r: f64, out: *[2]f64) void {
+            out.* = .{ l, r };
+        }
+    };
+    return @import("pervasives.zig").broadcastZip(a, x, y, "couple", 2, Pair.f);
 }
 
 pub fn id(_: std.mem.Allocator, x: Value, _: Value) !Value {

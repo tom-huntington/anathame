@@ -907,6 +907,40 @@ pub fn unkeep(a: std.mem.Allocator, x: Value, _: Value) !Value {
 
 /// Inverse of keepComponents: an item is every cell at one position along the axis,
 /// so `keep` of the returned counts rebuilds the array.
+/// Pair rank-`dimensions` components of `x` and `y` along a new axis of length 2 placed before them.
+/// The components must have the same shape; the frames around them broadcast like numpy.
+pub fn coupleComponents(a: std.mem.Allocator, x: Value, y: Value, dimensions: usize) !Value {
+    if (x.tuple != null or y.tuple != null) return error.ExpectedArray;
+    if (x.shape.len < dimensions or y.shape.len < dimensions) return error.InvalidAxis;
+    const x_frame = x.shape[0 .. x.shape.len - dimensions];
+    const y_frame = y.shape[0 .. y.shape.len - dimensions];
+    const cell = x.shape[x_frame.len..];
+    if (!std.mem.eql(usize, cell, y.shape[y_frame.len..])) return @import("../runtime.zig").shapeMismatch("couple", &.{ x, y });
+    var cell_size: usize = 1;
+    for (cell) |dim| cell_size = try std.math.mul(usize, cell_size, dim);
+    // Broadcast the frames as arrays of component indices, then copy the components they name.
+    const x_indices = try a.alloc(f64, if (cell_size == 0) frameSize(x_frame) else x.data.len / cell_size);
+    defer a.free(x_indices);
+    const y_indices = try a.alloc(f64, if (cell_size == 0) frameSize(y_frame) else y.data.len / cell_size);
+    defer a.free(y_indices);
+    for (x_indices, 0..) |*index, i| index.* = @floatFromInt(i);
+    for (y_indices, 0..) |*index, i| index.* = @floatFromInt(i);
+    const pairs = try @import("../primitives.zig").lookup("couple").?(a, .{ .data = x_indices, .shape = x_frame }, .{ .data = y_indices, .shape = y_frame });
+    const data = try a.alloc(f64, try std.math.mul(usize, pairs.data.len, cell_size));
+    for (pairs.data, 0..) |index, i| {
+        const source = if (i % 2 == 0) x.data else y.data;
+        const start = @as(usize, @intFromFloat(index)) * cell_size;
+        @memcpy(data[i * cell_size ..][0..cell_size], source[start..][0..cell_size]);
+    }
+    return .{ .data = data, .shape = try std.mem.concat(a, usize, &.{ pairs.shape, cell }) };
+}
+
+fn frameSize(frame: []const usize) usize {
+    var size: usize = 1;
+    for (frame) |dim| size *= dim;
+    return size;
+}
+
 pub fn unkeepComponents(a: std.mem.Allocator, x: Value, dimensions: usize) !Value {
     if (x.tuple != null) return error.ExpectedArray;
     if (dimensions >= x.shape.len) return error.InvalidAxis;

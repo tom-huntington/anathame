@@ -730,7 +730,8 @@ pub fn tuples(memory: *ReservedBumpAllocator, x: Value, y: Value, t: @FieldType(
         }
         return .{ .data = try a.dupe(f64, &.{@round(combinations)}) };
     }
-    // `Tuples` couples the selected rows, which generalizes to stacking any number of them.
+    // `Tuples` couples the selected components (like `couple` at their rank, e.g. `couple.vec`),
+    // which generalizes to stacking any number of them.
     const stacks = isStacking(t);
     if (!scalar and k != 2 and !stacks) return error.WrongNumberOfArguments;
     const indices = try a.alloc(usize, k);

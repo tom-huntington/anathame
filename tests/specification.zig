@@ -36,7 +36,7 @@ test "Phi combinator" {
     // if instead first argument returns 2-tuple (denoted 1²) we have
     // replacement for depreciated phi patterns
     try expect_output("\\ uncons.vec Unc mul", .{"[1_2 3_4]"}, .{"[3 8]"});
-    try expect_output("\\ uncons.vec Unc d2{add,1 sq couple}", .{"[1_2 3_4]"}, .{"[2_3 9_16]"});
+    try expect_output("\\ uncons.vec Unc d2{add,1 sq couple}", .{"[1_2 3_4]"}, .{"[2_9 3_16]"});
     // prefix forms: comb(a b c) == (a |comb b c), comb{a b c} == {a |comb b c}
     try expect_output("\\ phi(take,2 drop,2 mul)", .{"[1 2 3 4]"}, .{"[3 8]"});
     try expect_output("\\ sig(sum add)", .{"[1 2 3]"}, .{"[7 8 9]"});

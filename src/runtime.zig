@@ -737,6 +737,8 @@ fn componentOperation(memory: *ReservedBumpAllocator, c: @FieldType(@import("par
             !std.mem.eql(usize, x.shape[x.shape.len - c.type_shape.len ..], c.type_shape))) return error.ShapeMismatch;
         return uncOperation(memory, c.function.*, x, selected_dimensions);
     }
+    if (c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "couple"))
+        return @import("builtins/axis_polymorphic.zig").coupleComponents(memory.allocator(), x, y, c.dimensions orelse return error.InvalidAxis);
     if (x.tuple != null) return error.ExpectedArray;
     if (x.shape.len < c.type_shape.len or
         !std.mem.eql(usize, x.shape[x.shape.len - c.type_shape.len ..], c.type_shape)) return error.ShapeMismatch;
