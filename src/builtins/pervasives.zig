@@ -87,7 +87,12 @@ pub fn min(a: std.mem.Allocator, x: Value, y: Value) !Value {
     return arithmetic(a, x, y, .minimum);
 }
 
-const ArithmeticOp = enum { add, multiply, subtract, divide, modulo, equal, not_equal, less, greater, less_eq, greater_eq, maximum, minimum, boolean_and, boolean_or };
+/// `x` raised to the power `y`, elementwise with numpy broadcasting.
+pub fn exponentiate(a: std.mem.Allocator, x: Value, y: Value) !Value {
+    return arithmetic(a, x, y, .power);
+}
+
+const ArithmeticOp = enum { add, multiply, subtract, divide, power, modulo, equal, not_equal, less, greater, less_eq, greater_eq, maximum, minimum, boolean_and, boolean_or };
 
 /// Numpy-style broadcasting: shapes align on trailing axes, missing leading
 /// axes repeat, and a length-1 axis stretches to match the other argument.
@@ -171,6 +176,7 @@ inline fn scalar(comptime op: ArithmeticOp, x: f64, y: f64) f64 {
         .minimum => @min(x, y),
         .subtract => x - y,
         .divide => x / y,
+        .power => std.math.pow(f64, x, y),
         .modulo => if (y == 0) std.math.nan(f64) else @mod(x, y),
         .less => @floatFromInt(@intFromBool(x < y)),
         .greater => @floatFromInt(@intFromBool(x > y)),

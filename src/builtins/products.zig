@@ -82,6 +82,7 @@ inline fn apply(comptime op: Function, x: f64, y: f64) f64 {
 }
 
 pub fn lookup(name: []const u8) ?Function {
+    if (std.mem.eql(u8, name, "exponentiate.mat")) return matrixPower;
     if (std.mem.eql(u8, name, "mul.c")) return complex;
     const suffix = if (std.mem.eql(u8, name, "mul.mat")) return product(&scalar.add, &scalar.mul) else if (std.mem.startsWith(u8, name, "mul.mat.")) name[8..] else if (std.mem.startsWith(u8, name, "InnerProduct.")) name[13..] else return null;
     const dot = std.mem.indexOfScalar(u8, suffix, '.') orelse return null;
@@ -115,4 +116,47 @@ fn complex(a: std.mem.Allocator, x: Value, y: Value) !Value {
         data[i * 2 + 1] = x.data[xi] * y.data[yi + 1] + x.data[xi + 1] * y.data[yi];
     }
     return .{ .data = data, .shape = try a.dupe(usize, big.shape) };
+}
+
+/// `A k |> exponentiate.mat` is the matrix power A^k by repeated squaring, for every
+/// trailing square matrix of `x`. `k` must be a non-negative integer; A^0 is the identity.
+fn matrixPower(a: std.mem.Allocator, x: Value, exponent: Value) !Value {
+    if (x.tuple != null or exponent.tuple != null) return error.InvalidInput;
+    if (exponent.shape.len != 0 or exponent.data.len != 1) return error.InvalidInput;
+    const number = exponent.data[0];
+    if (!std.math.isFinite(number) or number < 0 or @trunc(number) != number or
+        number >= 0x1p63) return error.InvalidInput;
+    var k: u64 = @intFromFloat(number);
+    if (x.shape.len < 2 or x.shape[x.shape.len - 1] != x.shape[x.shape.len - 2]) {
+        std.debug.print("exponentiate.mat ShapeMismatch: expected square matrices, got shape {any}\n", .{x.shape});
+        return error.ShapeMismatch;
+    }
+    const n = x.shape[x.shape.len - 1];
+    const size = try std.math.mul(usize, n, n);
+    const data = try a.alloc(f64, x.data.len);
+    if (size == 0) return .{ .data = data, .shape = try a.dupe(usize, x.shape) };
+    // Scratch: the running square, and a buffer for each product before it is copied back.
+    const scratch = try a.alloc(f64, 2 * size);
+    defer a.free(scratch);
+    const square = scratch[0..size];
+    const temporary = scratch[size..];
+    const initial = k;
+    for (0..x.data.len / size) |m| {
+        const result = data[m * size ..][0..size];
+        @memset(result, 0);
+        for (0..n) |i| result[i * n + i] = 1;
+        @memcpy(square, x.data[m * size ..][0..size]);
+        k = initial;
+        while (k > 0) : (k >>= 1) {
+            if (k & 1 == 1) {
+                multiply(&scalar.add, &scalar.mul, result, square, temporary, n, n, n);
+                @memcpy(result, temporary);
+            }
+            if (k > 1) {
+                multiply(&scalar.add, &scalar.mul, square, square, temporary, n, n, n);
+                @memcpy(square, temporary);
+            }
+        }
+    }
+    return .{ .data = data, .shape = try a.dupe(usize, x.shape) };
 }
