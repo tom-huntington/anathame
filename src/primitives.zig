@@ -400,7 +400,8 @@ pub fn lookup(name: []const u8) ?Function {
     const axis_monomorphic = @import("builtins/axis_monomorphic.zig");
     inline for (.{ pervasives, axis_polymorphic, axis_monomorphic }) |implementations| {
         inline for (comptime std.meta.declarations(implementations)) |decl| {
-            if (comptime std.mem.eql(u8, decl, "keepComponents") or std.mem.eql(u8, decl, "unconsComponents") or std.mem.eql(u8, decl, "unsnocComponents") or std.mem.eql(u8, decl, "unjoinComponents") or std.mem.eql(u8, decl, "selectComponents") or std.mem.eql(u8, decl, "indexinComponents") or std.mem.eql(u8, decl, "memberofComponents") or std.mem.eql(u8, decl, "sortComponents") or std.mem.eql(u8, decl, "deduplicateComponents") or std.mem.eql(u8, decl, "allEqualComponents") or std.mem.eql(u8, decl, "unkeepComponents") or std.mem.eql(u8, decl, "arrayShape") or std.mem.eql(u8, decl, "extractNumbers") or std.mem.eql(u8, decl, "reshapeFill") or std.mem.eql(u8, decl, "broadcastZip") or std.mem.eql(u8, decl, "coupleComponents")) continue;
+            // `*Components` take an extra component rank and are reached through `.component` syntax.
+            if (comptime std.mem.endsWith(u8, decl, "Components") or std.mem.eql(u8, decl, "arrayShape") or std.mem.eql(u8, decl, "extractNumbers") or std.mem.eql(u8, decl, "reshapeFill") or std.mem.eql(u8, decl, "broadcastZip")) continue;
             if (std.mem.eql(u8, name, decl)) return &@field(implementations, decl);
         }
     }

@@ -288,13 +288,16 @@ pub fn ints(a: std.mem.Allocator, x: Value, _: Value) !Value {
     return .{ .data = try numbers.toOwnedSlice(a), .shape = shape };
 }
 
-/// Split array rows or tuple elements at an integer index; negative indices count from the end.
-fn splitRowsAt(a: std.mem.Allocator, x: Value, index: Value) !Value {
+/// Split tuple elements, or the items along the axis preceding the selected component
+/// dimensions, at an integer index; negative indices count from the end.
+fn splitAt(a: std.mem.Allocator, x: Value, index: Value, dimensions: usize) !Value {
     if ((x.tuple == null and x.shape.len == 0) or index.tuple != null or
         index.shape.len != 0 or index.data.len != 1) return error.InvalidInput;
+    if (x.tuple == null and dimensions >= x.shape.len) return error.InvalidAxis;
     const row_count = index.data[0];
     if (!std.math.isFinite(row_count) or @trunc(row_count) != row_count) return error.InvalidInput;
-    const item_count = if (x.tuple) |items| items.len else x.shape[0];
+    const axis = if (x.tuple != null) 0 else x.shape.len - dimensions - 1;
+    const item_count = if (x.tuple) |items| items.len else x.shape[axis];
     if (@abs(row_count) > @as(f64, @floatFromInt(item_count))) return @import("../runtime.zig").shapeMismatch(@src().fn_name, &.{ x, index });
     const amount: usize = @intFromFloat(@abs(row_count));
     const split_index = if (row_count < 0) item_count - amount else amount;
@@ -304,15 +307,31 @@ fn splitRowsAt(a: std.mem.Allocator, x: Value, index: Value) !Value {
             .{ .tuple = items[split_index..] },
         }) };
     }
-    var row_size: usize = 1;
-    for (x.shape[1..]) |dim| row_size = try std.math.mul(usize, row_size, dim);
+    var cell_size: usize = 1;
+    for (x.shape[axis + 1 ..]) |dim| cell_size = try std.math.mul(usize, cell_size, dim);
+    var frames: usize = 1;
+    for (x.shape[0..axis]) |dim| frames = try std.math.mul(usize, frames, dim);
     const left_shape = try a.dupe(usize, x.shape);
     const right_shape = try a.dupe(usize, x.shape);
-    left_shape[0] = split_index;
-    right_shape[0] -= split_index;
+    left_shape[axis] = split_index;
+    right_shape[axis] -= split_index;
+    const left_width = split_index * cell_size;
+    const right_width = (item_count - split_index) * cell_size;
     const values = try a.alloc(Value, 2);
-    values[0] = .{ .data = x.data[0 .. split_index * row_size], .shape = left_shape };
-    values[1] = .{ .data = x.data[split_index * row_size ..], .shape = right_shape };
+    if (frames == 1) {
+        values[0] = .{ .data = x.data[0..left_width], .shape = left_shape };
+        values[1] = .{ .data = x.data[left_width..], .shape = right_shape };
+        return .{ .tuple = values };
+    }
+    const left = try a.alloc(f64, frames * left_width);
+    const right = try a.alloc(f64, frames * right_width);
+    for (0..frames) |i| {
+        const start = i * item_count * cell_size;
+        @memcpy(left[i * left_width ..][0..left_width], x.data[start..][0..left_width]);
+        @memcpy(right[i * right_width ..][0..right_width], x.data[start + left_width ..][0..right_width]);
+    }
+    values[0] = .{ .data = left, .shape = left_shape };
+    values[1] = .{ .data = right, .shape = right_shape };
     return .{ .tuple = values };
 }
 
@@ -369,16 +388,28 @@ fn splitComponents(a: std.mem.Allocator, x: Value, dimensions: usize, from_end: 
     return .{ .tuple = try a.dupe(Value, if (from_end) &.{ remainder, item } else &.{ item, remainder }) };
 }
 
-/// Take array rows or tuple elements from the front, or from the back for a negative count.
-pub fn take(a: std.mem.Allocator, x: Value, row_count: Value) !Value {
-    const parts = try splitRowsAt(a, x, row_count);
-    return parts.tuple.?[if (row_count.data[0] < 0) @as(usize, 1) else 0];
+/// Take elements of each trailing vector, or tuple elements, from the front,
+/// or from the back for a negative count.
+pub fn take(a: std.mem.Allocator, x: Value, count_: Value) !Value {
+    return takeComponents(a, x, count_, 0);
 }
 
-/// Drop array rows or tuple elements from the front, or from the back for a negative count.
-pub fn drop(a: std.mem.Allocator, x: Value, row_count: Value) !Value {
-    const parts = try splitRowsAt(a, x, row_count);
-    return parts.tuple.?[if (row_count.data[0] < 0) @as(usize, 0) else 1];
+/// Drop elements of each trailing vector, or tuple elements, from the front,
+/// or from the back for a negative count.
+pub fn drop(a: std.mem.Allocator, x: Value, count_: Value) !Value {
+    return dropComponents(a, x, count_, 0);
+}
+
+/// Take components of the given rank along the axis before them.
+pub fn takeComponents(a: std.mem.Allocator, x: Value, count_: Value, dimensions: usize) !Value {
+    const parts = try splitAt(a, x, count_, dimensions);
+    return parts.tuple.?[if (count_.data[0] < 0) @as(usize, 1) else 0];
+}
+
+/// Drop components of the given rank along the axis before them.
+pub fn dropComponents(a: std.mem.Allocator, x: Value, count_: Value, dimensions: usize) !Value {
+    const parts = try splitAt(a, x, count_, dimensions);
+    return parts.tuple.?[if (count_.data[0] < 0) @as(usize, 0) else 1];
 }
 
 /// Prepend a row y to the leading axis of array x.

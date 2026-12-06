@@ -113,6 +113,9 @@ A `_` after a name or number is a strand separator, so strand placeholders as `_
 `all_equal` reduces each row to whether its elements are all the same; rows of length 0 or 1 are all equal.
 `all_equal.vec` compares the vectors along the preceding axis: `all_equal.vec` on `[1_2 1_2]` is `1`.
 
+`take,n` and `drop,n` work on each trailing vector (on a tuple, its elements); a negative `n` counts from the end: `take,2` on `[1_2_3 4_5_6]` is `[1_2 4_5]`.
+`take.vec` and `drop.vec` work on the vectors along the preceding axis, and `take.block` and `drop.block` on the leading axis.
+
 `Unc` is uncurry. `Uny` is the unsnoc version. `Unj` (unjoin) is `Unc` without squeezing: both parts keep the split axis, so `Unj.vec` on shape `{n,2,2}` gives two arrays of shape `{n,1,2}`. `Self` is the W combinator.  `Flip` reverses arguments of dyadic function.
 
 Supported types are f64 values, multidimensional f64 arrays, and tuples. 
