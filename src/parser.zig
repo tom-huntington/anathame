@@ -1049,12 +1049,28 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
             const function = result.pop() orelse return error.ExpectedFunction;
             const transform = result.pop() orelse return error.ExpectedFunction;
             // Like uiua, a constant-bound dyadic is undone by its inverse bound to the same constant.
+            const primitives = @import("primitives.zig");
             const inverse: Instruction = switch (transform) {
-                .primitive => |primitive| .{ .primitive = @import("primitives.zig").inverses.get(primitive) orelse return error.NoInverse },
-                .partial => |partial| .{ .partial = .{
-                    .name = @import("primitives.zig").partial_inverses.get(partial.name) orelse return error.NoInverse,
-                    .argument = partial.argument,
-                } },
+                .primitive => |primitive| .{ .primitive = primitives.inverses.get(primitive) orelse return error.NoInverse },
+                .partial => |partial| if (primitives.partial_inverses.get(partial.name)) |inverse_name|
+                    .{ .partial = .{ .name = inverse_name, .argument = partial.argument } }
+                else if (primitives.anti_inverses.get(partial.name)) |inverse_name| blk: {
+                    // An anti inverse binds the constant to the other argument: `log,b` is undone by `Flip,b power`.
+                    const inverse_function = try a.create(Instruction);
+                    inverse_function.* = .{ .primitive = inverse_name };
+                    const flipped = try a.create(Instruction);
+                    flipped.* = .{ .flip = inverse_function };
+                    break :blk .{ .applied = .{ .function = flipped, .argument = partial.argument } };
+                } else return error.NoInverse,
+                .applied => |applied| blk: {
+                    // `Flip,b power` is undone by `log,b`.
+                    if (applied.function.* != .flip or applied.function.flip.* != .primitive) return error.NoInverse;
+                    const flipped_name = applied.function.flip.primitive;
+                    for (primitives.anti_inverses.keys(), primitives.anti_inverses.values()) |inverse_name, anti_name| {
+                        if (std.mem.eql(u8, anti_name, flipped_name)) break :blk .{ .partial = .{ .name = inverse_name, .argument = applied.argument } };
+                    }
+                    return error.NoInverse;
+                },
                 else => return error.NoInverse,
             };
             const arity = @import("runtime.zig").functionArity(function) orelse return error.ExpectedFunction;

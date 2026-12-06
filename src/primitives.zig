@@ -13,6 +13,11 @@ pub const partial_inverses = std.StaticStringMap([]const u8).initComptime(.{
     .{ "base", "antibase" },
     .{ "antibase", "base" },
 });
+/// Anti inverses: `log,b` (the base-`b` logarithm) is undone by `Flip,b power` (`b` raised to it),
+/// and `Flip,b power` by `log,b`. The bound argument moves to the other side.
+pub const anti_inverses = std.StaticStringMap([]const u8).initComptime(.{
+    .{ "log", "power" },
+});
 
 comptime {
     for ([_]@TypeOf(inverses){ inverses, partial_inverses }) |map| {
@@ -69,7 +74,7 @@ pub fn arity(name: []const u8) ?usize {
         .{ "select", {} },         .{ "split", {} },         .{ "split.first", {} },     .{ "keep", {} },
         .{ "antibase", {} },       .{ "re.Matches", {} },    .{ "re.Findall", {} },      .{ "convolve.same", {} },
         .{ "convolve.valid", {} }, .{ "convolve.full", {} }, .{ "cartesian_pow", {} },   .{ "compare", {} },
-        .{ "cons", {} },           .{ "case", {} },          .{ "power", {} },                 .{ "replace", {} },
+        .{ "cons", {} },           .{ "case", {} },          .{ "power", {} },          .{ "log", {} },           .{ "replace", {} },
     });
     if (dyadic.has(name)) return 2;
     // Every registered product variant takes two arrays.

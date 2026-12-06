@@ -92,7 +92,12 @@ pub fn power(a: std.mem.Allocator, x: Value, y: Value) !Value {
     return arithmetic(a, x, y, .power);
 }
 
-const ArithmeticOp = enum { add, multiply, subtract, divide, power, modulo, equal, not_equal, less, greater, less_eq, greater_eq, maximum, minimum, boolean_and, boolean_or };
+/// The logarithm of `x` in base `y`, elementwise with numpy broadcasting.
+pub fn log(a: std.mem.Allocator, x: Value, y: Value) !Value {
+    return arithmetic(a, x, y, .log);
+}
+
+const ArithmeticOp = enum { add, multiply, subtract, divide, power, log, modulo, equal, not_equal, less, greater, less_eq, greater_eq, maximum, minimum, boolean_and, boolean_or };
 
 /// Numpy-style broadcasting: shapes align on trailing axes, missing leading
 /// axes repeat, and a length-1 axis stretches to match the other argument.
@@ -177,6 +182,7 @@ inline fn scalar(comptime op: ArithmeticOp, x: f64, y: f64) f64 {
         .subtract => x - y,
         .divide => x / y,
         .power => std.math.pow(f64, x, y),
+        .log => @log(x) / @log(y),
         .modulo => if (y == 0) std.math.nan(f64) else @mod(x, y),
         .less => @floatFromInt(@intFromBool(x < y)),
         .greater => @floatFromInt(@intFromBool(x > y)),
