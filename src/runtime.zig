@@ -296,9 +296,9 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             retain_x = false;
             continue;
         }
-        if (instruction == .log or instruction == .logshape) {
-            const shapes = instruction == .logshape;
-            const function = if (shapes) instruction.logshape.* else instruction.log.*;
+        if (instruction == .debug or instruction == .debugshape) {
+            const shapes = instruction == .debugshape;
+            const function = if (shapes) instruction.debugshape.* else instruction.debug.*;
             if (shapes) {
                 try @import("logging.zig").printShapes(first_argument, if (functionArity(function) == 2) second_argument else null, null);
             } else {
@@ -546,7 +546,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .primitive => |name| @import("primitives.zig").arity(name),
         .pad, .reshape_fill, .each_fill => 2,
         .partial, .applied, .dynamic_applied => 1,
-        .log, .logshape => |f| functionArity(f.*),
+        .debug, .debugshape => |f| functionArity(f.*),
         .under => |u| functionArity(u.function.*),
         .tuples => 2,
         .scope => |scope| scope.arity,

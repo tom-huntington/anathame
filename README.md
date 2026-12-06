@@ -116,7 +116,7 @@ A `_` after a name or number is a strand separator, so strand placeholders as `_
 `Unc` is uncurry. `Uny` is the unsnoc version. `Unj` (unjoin) is `Unc` without squeezing: both parts keep the split axis, so `Unj.vec` on shape `{n,2,2}` gives two arrays of shape `{n,1,2}`. `Self` is the W combinator.  `Flip` reverses arguments of dyadic function.
 
 Supported types are f64 values, multidimensional f64 arrays, and tuples. 
-Strings are f64 code points. `log.str`, `Log.str` will print them as strings.
+Strings are f64 code points. `debug.str`, `Debug.str` will print them as strings.
 Anathame will eventually support all of uiua's builtins. Uiua's range is renamed iota.
 Unlike Uiua and BQN which are leading axis, Anathame is trailing axis.
 Dyadic pervasives broadcast like numpy: shapes align on trailing axes and length-1 axes stretch to match.

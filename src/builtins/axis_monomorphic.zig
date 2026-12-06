@@ -200,31 +200,31 @@ pub fn squeeze(a: std.mem.Allocator, x: Value, _: Value) !Value {
 }
 
 /// Print a value and return it unchanged.
-pub fn log(a: std.mem.Allocator, x: Value, _: Value) !Value {
+pub fn debug(a: std.mem.Allocator, x: Value, _: Value) !Value {
     try @import("../logging.zig").printArguments(a, x, null, false, null);
     return x;
 }
 
 /// Print a value's shape and return it unchanged.
-pub fn logshape(_: std.mem.Allocator, x: Value, _: Value) !Value {
+pub fn debugshape(_: std.mem.Allocator, x: Value, _: Value) !Value {
     try @import("../logging.zig").printShapes(x, null, null);
     return x;
 }
 
 /// Print both arguments and return the right argument unchanged.
-pub fn logr(a: std.mem.Allocator, x: Value, y: Value) !Value {
+pub fn debugr(a: std.mem.Allocator, x: Value, y: Value) !Value {
     try @import("../logging.zig").printArguments(a, x, y, false, null);
     return y;
 }
 
 /// Print both arguments and return the left argument unchanged.
-pub fn logl(a: std.mem.Allocator, x: Value, y: Value) !Value {
+pub fn debugl(a: std.mem.Allocator, x: Value, y: Value) !Value {
     try @import("../logging.zig").printArguments(a, x, y, false, null);
     return x;
 }
 
 /// Print rows as Unicode strings and return the original numeric value.
-pub fn @"log.str"(a: std.mem.Allocator, x: Value, _: Value) !Value {
+pub fn @"debug.str"(a: std.mem.Allocator, x: Value, _: Value) !Value {
     try @import("../logging.zig").printArguments(a, x, null, true, null);
     return x;
 }

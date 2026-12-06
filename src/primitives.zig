@@ -38,7 +38,7 @@ pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "rise") or std.mem.eql(u8, name, "fall")) return 1;
     if (std.mem.eql(u8, name, "squeeze")) return 1;
     if (std.mem.eql(u8, name, "strip")) return 1;
-    if (std.mem.eql(u8, name, "log") or std.mem.eql(u8, name, "logshape") or std.mem.eql(u8, name, "log.str")) return 1;
+    if (std.mem.eql(u8, name, "debug") or std.mem.eql(u8, name, "debugshape") or std.mem.eql(u8, name, "debug.str")) return 1;
     if (std.mem.eql(u8, name, "not") or std.mem.eql(u8, name, "negate") or std.mem.eql(u8, name, "sign")) return 1;
     if (std.mem.eql(u8, name, "sort") or std.mem.eql(u8, name, "lexisort")) return 1;
     if (std.mem.eql(u8, name, "first") or std.mem.eql(u8, name, "second")) return 1;
@@ -54,13 +54,13 @@ pub fn arity(name: []const u8) ?usize {
         .{ "Tuples", {} },        .{ "TuplesWith", {} },      .{ "Stencil", {} },
         .{ "Table", {} },          .{ "Rows", {} },          .{ "Flip", {} },            .{ "Focus", {} },         .{ "Join", {} },
         .{ "Switch", {} },         .{ "Sort.with", {} },     .{ "Unc", {} },             .{ "Unj", {} },             .{ "MapAccum", {} },
-        .{ "Log", {} },            .{ "Logshape", {} },      .{ "ApplyUnder", {} },      .{ "Mapaccum", {} },
+        .{ "Debug", {} },            .{ "Debugshape", {} },      .{ "ApplyUnder", {} },      .{ "Mapaccum", {} },
         .{ "add", {} },            .{ "mul", {} },           .{ "multiply", {} },        .{ "sub", {} },
         .{ "subtract", {} },       .{ "and", {} },           .{ "or", {} },              .{ "div", {} },
         .{ "divide", {} },         .{ "mod", {} },           .{ "modulo", {} },          .{ "eq", {} },
         .{ "not_eq", {} },         .{ "max", {} },           .{ "maximum", {} },         .{ "min", {} },
         .{ "less", {} },           .{ "less than", {} },     .{ "greater", {} },         .{ "greater than", {} },
-        .{ ">", {} },              .{ "pick", {} },          .{ "slice", {} },          .{ "logl", {} },            .{ "logr", {} },
+        .{ ">", {} },              .{ "pick", {} },          .{ "slice", {} },          .{ "debugl", {} },            .{ "debugr", {} },
         .{ "index", {} },          .{ "range", {} },         .{ "range_inclusive", {} }, .{ "in.closed", {} },
         .{ "tuple", {} },          .{ "reshape", {} },       .{ "fill", {} },            .{ "full", {} },
         .{ "base", {} },           .{ "join", {} },          .{ "couple", {} },          .{ "distance", {} },
@@ -319,8 +319,8 @@ pub const names = [_][]const u8{
     "MapScan",
     "MapFold",
     "Find",
-    "Log",
-    "Logshape",
+    "Debug",
+    "Debugshape",
     "Repeat",
     "Repeat.check",
     "Stencil",
