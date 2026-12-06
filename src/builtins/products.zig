@@ -37,8 +37,7 @@ fn product(comptime reduce: Function, comptime combine: Function) Function {
 fn multiply(comptime reduce: Function, comptime combine: Function, left: []const f64, right: []const f64, out: []f64, rows: usize, cols: usize, width: usize) void {
     if (out.len == 0) return;
     if (width == 0) {
-        const identity: f64 = if (reduce == &scalar.add or reduce == &scalar.@"or") 0 else if (reduce == &scalar.mul or reduce == &scalar.@"and") 1 else if (reduce == &scalar.min) std.math.inf(f64) else -std.math.inf(f64);
-        @memset(out, identity);
+        @memset(out, identity(reduce));
         return;
     }
     // Seed from the first term to retain signed-zero and NaN behavior, and
@@ -69,6 +68,14 @@ fn multiply(comptime reduce: Function, comptime combine: Function, left: []const
     }
 }
 
+/// The value `op` leaves unchanged: an empty reduction, or a semiring's zero (for `reduce`) and one (for `combine`).
+fn identity(comptime op: Function) f64 {
+    if (op == &scalar.add or op == &scalar.@"or") return 0;
+    if (op == &scalar.mul or op == &scalar.@"and") return 1;
+    if (op == &scalar.min) return std.math.inf(f64);
+    return -std.math.inf(f64);
+}
+
 // Inner products already validate shapes; avoid allocating scalar Values for
 // every combine and reduction in the cubic loop.
 inline fn apply(comptime op: Function, x: f64, y: f64) f64 {
@@ -81,17 +88,29 @@ inline fn apply(comptime op: Function, x: f64, y: f64) f64 {
     unreachable;
 }
 
+/// Semirings for `mul.mat.<name>` and `exponentiate.mat.<name>`, as (reduce, combine) pairs.
+/// Plain `mul.mat` and `exponentiate.mat` use the ordinary (add, mul) semiring.
+const semirings = .{
+    .{ "boolean", "or", "and" }, // reachability, transitive closure
+    .{ "tropical", "min", "add" }, // shortest paths
+    .{ "arctic", "max", "add" }, // longest paths, scheduling
+    .{ "bottleneck", "max", "min" }, // maximum-capacity paths
+    .{ "minmax", "min", "max" }, // minimax paths
+};
+
 pub fn lookup(name: []const u8) ?Function {
-    if (std.mem.eql(u8, name, "exponentiate.mat")) return matrixPower;
     if (std.mem.eql(u8, name, "mul.c")) return complex;
-    const suffix = if (std.mem.eql(u8, name, "mul.mat")) return product(&scalar.add, &scalar.mul) else if (std.mem.startsWith(u8, name, "mul.mat.")) name[8..] else if (std.mem.startsWith(u8, name, "InnerProduct.")) name[13..] else return null;
-    const dot = std.mem.indexOfScalar(u8, suffix, '.') orelse return null;
-    if (std.mem.startsWith(u8, name, "mul.mat.")) {
-        inline for (.{ .{ "add", "mul" }, .{ "or", "and" }, .{ "min", "add" }, .{ "max", "add" }, .{ "min", "max" }, .{ "max", "min" } }) |ops| {
-            if (std.mem.eql(u8, suffix[0..dot], ops[0]) and std.mem.eql(u8, suffix[dot + 1 ..], ops[1])) return product(&@field(scalar, ops[0]), &@field(scalar, ops[1]));
-        }
-        return null;
+    if (std.mem.eql(u8, name, "mul.mat")) return product(&scalar.add, &scalar.mul);
+    if (std.mem.eql(u8, name, "exponentiate.mat")) return matrixPower(&scalar.add, &scalar.mul);
+    inline for (semirings) |semiring| {
+        const reduce = &@field(scalar, semiring[1]);
+        const combine = &@field(scalar, semiring[2]);
+        if (std.mem.eql(u8, name, "mul.mat." ++ semiring[0])) return product(reduce, combine);
+        if (std.mem.eql(u8, name, "exponentiate.mat." ++ semiring[0])) return matrixPower(reduce, combine);
     }
+    if (!std.mem.startsWith(u8, name, "InnerProduct.")) return null;
+    const suffix = name[13..];
+    const dot = std.mem.indexOfScalar(u8, suffix, '.') orelse return null;
     inline for (.{ "add", "mul", "min", "max", "and", "or" }) |op1| {
         inline for (.{ "add", "mul", "min", "max", "and", "or" }) |op2| {
             if (std.mem.eql(u8, suffix[0..dot], op1) and std.mem.eql(u8, suffix[dot + 1 ..], op2)) return product(&@field(scalar, op1), &@field(scalar, op2));
@@ -119,44 +138,48 @@ fn complex(a: std.mem.Allocator, x: Value, y: Value) !Value {
 }
 
 /// `A k |> exponentiate.mat` is the matrix power A^k by repeated squaring, for every
-/// trailing square matrix of `x`. `k` must be a non-negative integer; A^0 is the identity.
-fn matrixPower(a: std.mem.Allocator, x: Value, exponent: Value) !Value {
-    if (x.tuple != null or exponent.tuple != null) return error.InvalidInput;
-    if (exponent.shape.len != 0 or exponent.data.len != 1) return error.InvalidInput;
-    const number = exponent.data[0];
-    if (!std.math.isFinite(number) or number < 0 or @trunc(number) != number or
-        number >= 0x1p63) return error.InvalidInput;
-    var k: u64 = @intFromFloat(number);
-    if (x.shape.len < 2 or x.shape[x.shape.len - 1] != x.shape[x.shape.len - 2]) {
-        std.debug.print("exponentiate.mat ShapeMismatch: expected square matrices, got shape {any}\n", .{x.shape});
-        return error.ShapeMismatch;
-    }
-    const n = x.shape[x.shape.len - 1];
-    const size = try std.math.mul(usize, n, n);
-    const data = try a.alloc(f64, x.data.len);
-    if (size == 0) return .{ .data = data, .shape = try a.dupe(usize, x.shape) };
-    // Scratch: the running square, and a buffer for each product before it is copied back.
-    const scratch = try a.alloc(f64, 2 * size);
-    defer a.free(scratch);
-    const square = scratch[0..size];
-    const temporary = scratch[size..];
-    const initial = k;
-    for (0..x.data.len / size) |m| {
-        const result = data[m * size ..][0..size];
-        @memset(result, 0);
-        for (0..n) |i| result[i * n + i] = 1;
-        @memcpy(square, x.data[m * size ..][0..size]);
-        k = initial;
-        while (k > 0) : (k >>= 1) {
-            if (k & 1 == 1) {
-                multiply(&scalar.add, &scalar.mul, result, square, temporary, n, n, n);
-                @memcpy(result, temporary);
+/// trailing square matrix of `x`. `k` must be a non-negative integer; A^0 is the semiring's
+/// identity matrix: `combine`'s identity on the diagonal and `reduce`'s elsewhere.
+fn matrixPower(comptime reduce: Function, comptime combine: Function) Function {
+    return struct {
+        fn call(a: std.mem.Allocator, x: Value, exponent: Value) !Value {
+            if (x.tuple != null or exponent.tuple != null) return error.InvalidInput;
+            if (exponent.shape.len != 0 or exponent.data.len != 1) return error.InvalidInput;
+            const number = exponent.data[0];
+            if (!std.math.isFinite(number) or number < 0 or @trunc(number) != number or
+                number >= 0x1p63) return error.InvalidInput;
+            const power: u64 = @intFromFloat(number);
+            if (x.shape.len < 2 or x.shape[x.shape.len - 1] != x.shape[x.shape.len - 2]) {
+                std.debug.print("exponentiate.mat ShapeMismatch: expected square matrices, got shape {any}\n", .{x.shape});
+                return error.ShapeMismatch;
             }
-            if (k > 1) {
-                multiply(&scalar.add, &scalar.mul, square, square, temporary, n, n, n);
-                @memcpy(square, temporary);
+            const n = x.shape[x.shape.len - 1];
+            const size = try std.math.mul(usize, n, n);
+            const data = try a.alloc(f64, x.data.len);
+            if (size == 0) return .{ .data = data, .shape = try a.dupe(usize, x.shape) };
+            // Scratch: the running square, and a buffer for each product before it is copied back.
+            const scratch = try a.alloc(f64, 2 * size);
+            defer a.free(scratch);
+            const square = scratch[0..size];
+            const temporary = scratch[size..];
+            for (0..x.data.len / size) |m| {
+                const result = data[m * size ..][0..size];
+                @memset(result, identity(reduce));
+                for (0..n) |i| result[i * n + i] = identity(combine);
+                @memcpy(square, x.data[m * size ..][0..size]);
+                var k = power;
+                while (k > 0) : (k >>= 1) {
+                    if (k & 1 == 1) {
+                        multiply(reduce, combine, result, square, temporary, n, n, n);
+                        @memcpy(result, temporary);
+                    }
+                    if (k > 1) {
+                        multiply(reduce, combine, square, square, temporary, n, n, n);
+                        @memcpy(square, temporary);
+                    }
+                }
             }
+            return .{ .data = data, .shape = try a.dupe(usize, x.shape) };
         }
-    }
-    return .{ .data = data, .shape = try a.dupe(usize, x.shape) };
+    }.call;
 }

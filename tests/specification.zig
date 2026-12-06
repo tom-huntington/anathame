@@ -342,12 +342,12 @@ test "types" {
     try expect_output("mul.mat", .{ "[2_3 4_-1]", "[5 2]" }, "[16 18]"); // mat vec mul
     try expect_output("mul.mat", .{ "[2_3 4_-1]", "[5_2 3_4]" }, "[19_16 17_4]"); // mat mat mul
     // only for real
-    // mul.mat.or.and Reachability, transitive closure
-    // mul.mat.min.add Shortest paths
-    // mul.mat.max.add Longest paths, scheduling
-    // mul.mat.min.max Minimax paths
-    // mul.mat.max.min Maximum-capacity paths
-    // mul.mat.add.mul Counting walks same as mul.mat
+    // mul.mat.boolean    (or, and)  Reachability, transitive closure
+    // mul.mat.tropical   (min, add) Shortest paths
+    // mul.mat.arctic     (max, add) Longest paths, scheduling
+    // mul.mat.minmax     (min, max) Minimax paths
+    // mul.mat.bottleneck (max, min) Maximum-capacity paths
+    // mul.mat            (add, mul) Counting walks
 }
 
 test "syntax" {

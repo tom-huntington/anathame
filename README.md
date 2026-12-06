@@ -125,6 +125,7 @@ Dyadic pervasives broadcast like numpy: shapes align on trailing axes and length
 `couple.vec` pairs whole vectors instead (`[1 2] [3 4] |> couple.vec` is `[1_2 3_4]`), and `couple.mat` whole matrices; their frames broadcast.
 `exponentiate` raises `x` to the power `y` elementwise (`2 [1 2 3] |> exponentiate` is `[2 4 8]`).
 `exponentiate.mat` is the matrix power by repeated squaring: `A k |> exponentiate.mat` is A^k for each trailing square matrix of `A`, with `k` a non-negative integer.
+`mul.mat` and `exponentiate.mat` take a semiring suffix: `.boolean` (or, and), `.tropical` (min, add), `.arctic` (max, add), `.bottleneck` (max, min) and `.minmax` (min, max). For example `A k |> exponentiate.mat.tropical` gives the shortest paths that use exactly `k` edges.
 Explicit axis selection is done with `.component` syntax.
 `.rows`/`.vec`, `.mat`/`.grids` we eventually want to support complex numbers and quaternions.
 `.blocks` is a component of rank N-1 (vector of blocks). `.cells` is a compoent of rank N-2 (matrix of cells)
