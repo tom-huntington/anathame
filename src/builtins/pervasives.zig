@@ -59,11 +59,17 @@ pub fn inv(a: std.mem.Allocator, x: Value, _: Value) !Value {
     return unary(a, x, .reciprocal);
 }
 
-fn unary(a: std.mem.Allocator, x: Value, comptime op: enum { floor, abs, negate, not, sign, reciprocal }) !Value {
+/// Round each element to the nearest integer, halves away from zero: `[1.5 ¯2.5 0.4] |> round` is `[2 ¯3 0]`.
+pub fn round(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    return unary(a, x, .round);
+}
+
+fn unary(a: std.mem.Allocator, x: Value, comptime op: enum { floor, round, abs, negate, not, sign, reciprocal }) !Value {
     if (x.tuple != null) return error.InvalidInput;
     const data = try a.alloc(f64, x.data.len);
     for (x.data, data) |item, *output| output.* = switch (op) {
         .floor => @floor(item),
+        .round => @round(item),
         .abs => @abs(item),
         .negate => -item,
         .not => 1 - item,
