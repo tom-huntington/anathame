@@ -42,6 +42,7 @@ pub const Instruction = union(enum) {
     uny: *const Instruction,
     debug: *const Instruction,
     debugshape: *const Instruction,
+    debugstr: *const Instruction,
     /// `Diskcache f`: f, cached on disk under a hash of `code` (the source of f) and the inputs.
     diskcache: struct { function: *const Instruction, code: []const u8 },
     reduce: *const Instruction,
@@ -1215,13 +1216,13 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
             const function = try a.create(Instruction);
             function.* = operand;
             try result.append(a, .{ .diskcache = .{ .function = function, .code = try a.dupe(u8, joinSpans(s[i + 1], s[last])) } });
-        } else if (std.mem.eql(u8, name, "Debug") or std.mem.eql(u8, name, "Debugshape") or std.mem.eql(u8, name, "Debug.shape")) {
+        } else if (std.mem.eql(u8, name, "Debug") or std.mem.eql(u8, name, "Debugshape") or std.mem.eql(u8, name, "Debug.shape") or std.mem.eql(u8, name, "Debug.str")) {
             const operand = result.pop() orelse return error.ExpectedFunction;
             const arity = @import("runtime.zig").functionArity(operand) orelse return error.ExpectedFunction;
             if (instruction == .partial and arity != 2) return error.WrongNumberOfArguments;
             const function = try a.create(Instruction);
             function.* = operand;
-            var bound: Instruction = if (!std.mem.eql(u8, name, "Debug")) .{ .debugshape = function } else .{ .debug = function };
+            var bound: Instruction = if (std.mem.eql(u8, name, "Debug")) .{ .debug = function } else if (std.mem.eql(u8, name, "Debug.str")) .{ .debugstr = function } else .{ .debugshape = function };
             if (instruction == .partial) {
                 const logged = try a.create(Instruction);
                 logged.* = bound;

@@ -308,17 +308,21 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             retain_x = false;
             continue;
         }
-        if (instruction == .debug or instruction == .debugshape) {
+        if (instruction == .debug or instruction == .debugshape or instruction == .debugstr) {
             const shapes = instruction == .debugshape;
-            const function = if (shapes) instruction.debugshape.* else instruction.debug.*;
+            const strings = instruction == .debugstr;
+            const function = switch (instruction) {
+                .debugshape, .debugstr, .debug => |f| f.*,
+                else => unreachable,
+            };
             if (shapes) {
                 try @import("logging.zig").printShapes(first_argument, if (functionArity(function) == 2) second_argument else null, null);
             } else {
                 const dyadic = functionArity(function) == 2;
-                try @import("logging.zig").printArguments(memory.allocator(), first_argument, if (dyadic) second_argument else null, false, if (dyadic) null else "input:\n");
+                try @import("logging.zig").printArguments(memory.allocator(), first_argument, if (dyadic) second_argument else null, strings, if (dyadic) null else "input:\n");
             }
             const temporary = try evaluateScope(memory, &.{function}, first_argument, second_argument);
-            if (shapes) try @import("logging.zig").printShapes(temporary, null, "result:\n") else try @import("logging.zig").printResult(memory.allocator(), temporary);
+            if (shapes) try @import("logging.zig").printShapes(temporary, null, "result:\n") else try @import("logging.zig").printArguments(memory.allocator(), temporary, null, strings, "result:\n");
             result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
             first_function = false;
             retain_x = false;
@@ -572,7 +576,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .primitive => |name| @import("primitives.zig").arity(name),
         .pad, .reshape_fill, .each_fill => 2,
         .partial, .applied, .dynamic_applied => 1,
-        .debug, .debugshape => |f| functionArity(f.*),
+        .debug, .debugshape, .debugstr => |f| functionArity(f.*),
         .diskcache => |d| functionArity(d.function.*),
         .under => |u| functionArity(u.function.*),
         .tuples => 2,

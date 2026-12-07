@@ -32,7 +32,7 @@ fn formatArguments(a: std.mem.Allocator, writer: *std.Io.Writer, x: Value, y: ?V
     if (strings) try @import("display.zig").writeString(a, writer, x) else try @import("runtime.zig").writeValueAlloc(a, writer, x);
     if (y) |right| {
         try writer.writeAll("\nright arg:\n");
-        try @import("runtime.zig").writeValueAlloc(a, writer, right);
+        if (strings) try @import("display.zig").writeString(a, writer, right) else try @import("runtime.zig").writeValueAlloc(a, writer, right);
     }
     try writer.writeAll("\n");
 }
