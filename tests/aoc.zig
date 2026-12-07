@@ -214,7 +214,7 @@ test "day 10" {
         \\ p2 =\ ints
         \\ patterns = \\ b, A_ -> [0 1] length(A_) |> cartesian_pow Filter.vec (mul.mat,A_ \ {less_eq},b all |phi (sub,b mod,2 eq,0 all) and )
         \\ candidates = \\ state, matrix -> state |> patterns,matrix mul.mat,matrix sub^state div,2
-        \\ compute2 =\ split,@ drop,1 Uny Flip \\p2`joltages -> Each.fill,0 (ints unwhere) \ A -> joltages |> Recurse (eq,0 all index,[null 0]) (candidates,A) { (patterns,A Rows sum) |d2 mul,2 add Reduce min }
+        \\ compute2 =\ split,@ drop,1 Uny Flip \\p2`joltages -> Each.fill,0 (ints unwhere) \ A -> joltages |> Recurse [{ (eq,0 all index,[null 0]) (candidates,A) { (patterns,A Rows sum) |d2 mul,2 add Reduce min } }]
         \\ part2 =\ split,@\n Each compute2 sum
         \\ \ part1 ** part2
     , "[7 33]", @src());

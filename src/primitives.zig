@@ -30,6 +30,7 @@ comptime {
 pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "Recurse") or std.mem.eql(u8, name, "Recurse1")) return 1;
     if (std.mem.eql(u8, name, "conjugate")) return 1;
+    if (std.mem.eql(u8, name, "Fanout") or std.mem.eql(u8, name, "Match")) return 1;
     if (std.mem.eql(u8, name, "InnerProduct")) return 2;
     if (std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill")) return 3;
     if (std.mem.eql(u8, name, "Each.fill")) return 2;
@@ -318,6 +319,8 @@ pub const names = [_][]const u8{
     "Fold",
     "Recurse",
     "Recurse1",
+    "Fanout",
+    "Match",
     "MapAccum",
     "Mapaccum",
     "InnerProduct",

@@ -68,10 +68,17 @@ The standard library HOFs `Filter` (`Lambda\ _f |s keep.comp`), `Pairwise` (`Lam
 `Replaceif f` (`Lambda \lambda Each.comp _f |s Switch identity kite,_y`) is dyadic: it replaces each component of `x`
 for which `f` is truthy with `y`: `Replaceif,0 (mod,2)` on `[1 2 3 4]` is `[0 2 0 4]`; `Replaceif.vec` replaces vectors.
 
-`[{f g h}]` fans out to monadic functions: it calls each on its argument and returns the list of results,
-`x -> [f(x) g(x) h(x)]`. Like `Each`, it stacks the results when they have the same shape and returns a tuple otherwise.
-Each item is one function, so a combination of functions needs its own scope: `mean =\ [{sum length}] Reduce div`,
-`[{sum (sort first) Reduce mul}]`. `fmt` writes `[{f g h}]` as `⟦f g h⟧` (Mathematical White Square Brackets), which parses the same.
+`[{ ... }]` holds the arguments of a HOF that takes three or more: `Fanout`, `Recurse` and `Match`.
+Each item is one function or value, so a combination of functions needs its own scope: `[{sum (sort first) Reduce mul}]`.
+`fmt` writes `[{...}]` as `⟦...⟧` (Mathematical White Square Brackets), which parses the same.
+
+`Fanout [{f g h}]` fans out to monadic functions: it calls each on its argument and returns the list of results,
+`x -> [f(x) g(x) h(x)]`. Like `Each`, it stacks the results when they have the same shape and returns a tuple otherwise:
+`mean =\ Fanout [{sum length}] Reduce div`.
+
+`Match [{"f1" g1 "f2" g2 ...}]` takes pairs of a format string and a monadic function. It `unformat`s its argument
+with the first format string that matches and applies that string's function to the captures:
+`Match [{"is _,_ from _" take,-1 "is between _ and _" sum}]` on `"is between 2 and 9"` is `11`. It fails when no format string matches.
 
 `Flatmap f` maps `f` over each element like `Each`, then concatenates the results along their leading axis,
 so ragged results are joined too: `Flatmap iota` on `[1 2 3]` is `[0 0 1 0 1 2]`.
@@ -82,7 +89,7 @@ Empty arrays for Monoids are supported. The binary monoids `and` `or` short circ
 One cannot do without `Mapaccum`, signature `(a -> b -> (a,c)) -> a -> [b] -> [c]`.
 Building `a -> b -> (a,c)` tacitly is sometimes difficult so we have `~>` "coroutines"
 which can be inserted into a tacit expression computing `a -> b -> c` to yeild an intermediate result.
-`Recurse` a triadic HOF for structured recursion https://www.uiua.org/docs/recur.
+`Recurse [{base children combine}]` a triadic HOF for structured recursion https://www.uiua.org/docs/recur.
 
 Partial application is comma `add,1` and binds to the trailing parameters.
 Caret `sub^1` binds to the leading parameters: `\ sub^1` on `3` returns `-2`.

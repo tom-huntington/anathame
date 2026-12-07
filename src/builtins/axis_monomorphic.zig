@@ -199,6 +199,14 @@ pub fn unsqueeze(a: std.mem.Allocator, x: Value, axis_: Value) !Value {
 /// as a literal (`3`, `¯2.5`, `[1 2]`) becomes that number or array, any other stays a string.
 /// Captures of one shape are stacked, `"1 to 3" |> unformat,"_ to _"` is `[1 3]`; otherwise they form a tuple.
 pub fn unformat(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
+    return unformatQuiet(a, x, pattern) catch |err| {
+        if (err == error.UnformatMismatch) std.debug.print("UnformatMismatch: string did not match the format string\n", .{});
+        return err;
+    };
+}
+
+/// `unformat` without printing a mismatch, for `Match` to try the next format string.
+pub fn unformatQuiet(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
     if (x.tuple != null or pattern.tuple != null) return error.ExpectedArray;
     if (x.shape.len > 1 or pattern.shape.len > 1) return error.InvalidInput;
     var parts: std.ArrayList([]const f64) = .empty;
@@ -214,10 +222,7 @@ pub fn unformat(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
     defer a.free(bounds);
     if (!std.mem.startsWith(f64, x.data, parts.items[0]) or
         !matchHoles(x.data, parts.items[1..], parts.items[0].len, bounds))
-    {
-        std.debug.print("UnformatMismatch: string did not match the format string\n", .{});
         return error.UnformatMismatch;
-    }
     const captures = try a.alloc(Value, holes);
     for (captures, bounds) |*capture, bound| {
         const text: Value = .{ .data = x.data[bound[0]..bound[1]], .shape = try a.dupe(usize, &.{bound[1] - bound[0]}) };

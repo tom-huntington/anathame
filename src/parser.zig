@@ -24,8 +24,12 @@ pub const Instruction = union(enum) {
     each: *const Instruction,
     each_fill: *const Instruction,
     flatmap: *const Instruction,
-    /// `[{f g h}]`: x -> [f(x) g(x) h(x)].
+    /// `Fanout [{f g h}]`: x -> [f(x) g(x) h(x)].
     fanout: []const Instruction,
+    /// `[{a b c}]`: the arguments of a HOF taking three or more, such as `Recurse [{base children combine}]`.
+    arguments: []const Instruction,
+    /// `Match [{"f1" g1 "f2" g2}]`: unformat with the first format string that matches, then apply its function.
+    match: struct { patterns: []const @import("runtime.zig").Value, functions: []const Instruction },
     table: *const Instruction,
     flip: *const Instruction,
     focus: *const Instruction,
@@ -590,7 +594,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         if (std.mem.eql(u8, token, "]")) return error.UnexpectedClose;
         if (std.mem.eql(u8, token, "⟧")) return error.UnexpectedClose;
         if (std.mem.eql(u8, token, "⟦") or (std.mem.eql(u8, token, "[") and std.mem.startsWith(u8, lexer.source[lexer.offset..], "{"))) {
-            try result.append(a, try fanout(a, lexer, token, names));
+            try result.append(a, try argumentList(a, lexer, token, names));
             continue;
         }
         if (std.mem.endsWith(u8, token, "`")) {
@@ -727,31 +731,44 @@ fn joinSpans(first: []const u8, last: []const u8) []const u8 {
     const length = @intFromPtr(last.ptr) + last.len - @intFromPtr(first.ptr);
     return std.mem.trim(u8, first.ptr[0..length], " \t\r\n");
 }
-// `[{f g h}]`, or `⟦f g h⟧`, fans out to monadic functions: x -> [f(x) g(x) h(x)].
-// Each item is one function; a combination of functions needs its own scope: `[{sum (sort first)}]`.
-fn fanout(a: std.mem.Allocator, lexer: *Lexer, open: []const u8, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror!Instruction {
+// `[{a b c}]`, or `⟦a b c⟧`, holds the arguments of a HOF that takes three or more:
+// `Fanout [{f g h}]`, `Recurse [{base children combine}]`, `Match [{"f1" g1 "f2" g2}]`.
+// Each item is one function or value; a combination of functions needs its own scope: `[{sum (sort first)}]`.
+fn argumentList(a: std.mem.Allocator, lexer: *Lexer, open: []const u8, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror!Instruction {
     const unicode = std.mem.eql(u8, open, "⟦");
     if (!unicode) _ = try lexer.next();
-    const functions = try sequence(a, lexer, if (unicode) "⟧" else "}", false, false, names);
+    const items = try sequence(a, lexer, if (unicode) "⟧" else "}", false, false, names);
     if (!unicode) {
         const close = (try lexer.next()) orelse return error.InvalidSyntax;
         if (!std.mem.eql(u8, close, "]")) return error.InvalidSyntax;
     }
-    if (functions.len == 0) return error.ExpectedFunction;
-    for (functions) |function| {
-        if (isValue(function) or function == .combinator) {
-            std.debug.print("`[{{f g ...}}]` takes monadic functions; write a combination of functions as a scope: `[{{f (g h)}}]`.\n", .{});
-            return error.ExpectedFunction;
-        }
-        if (@import("runtime.zig").functionArity(function) != 1) {
-            std.debug.print("`[{{f g ...}}]` takes monadic functions, but ", .{});
-            printArityInstruction(function);
-            std.debug.print(" is not monadic.\n", .{});
-            return error.WrongNumberOfArguments;
-        }
-        if (function == .scope) try validateCombinatorArity(function.scope.instructions, 1);
+    if (items.len == 0) return error.ExpectedFunction;
+    return .{ .arguments = items };
+}
+
+/// Pop the `[{...}]` argument list that follows the HOF `name`.
+fn popArguments(result: *std.ArrayList(Instruction), name: []const u8) ![]const Instruction {
+    const operand = result.pop() orelse return error.ExpectedFunction;
+    if (operand != .arguments) {
+        std.debug.print("`{s}` takes its arguments in brackets: `{s} [{{...}}]`.\n", .{ name, name });
+        return error.ExpectedFunction;
     }
-    return .{ .fanout = functions };
+    return operand.arguments;
+}
+
+/// Check that a function in a `[{...}]` argument list has the given arity.
+fn requireListArity(function: Instruction, name: []const u8, arity: usize) !void {
+    if (isValue(function) or function == .combinator or function == .arguments) {
+        std.debug.print("`{s} [{{...}}]` expected a function; write a combination of functions as a scope: `[{{f (g h)}}]`.\n", .{name});
+        return error.ExpectedFunction;
+    }
+    if (@import("runtime.zig").functionArity(function) != arity) {
+        std.debug.print("`{s} [{{...}}]` expected a {s} function, but ", .{ name, if (arity == 1) "monadic" else "dyadic" });
+        printArityInstruction(function);
+        std.debug.print(" is not.\n", .{});
+        return error.WrongNumberOfArguments;
+    }
+    if (function == .scope) try validateCombinatorArity(function.scope.instructions, arity);
 }
 
 // Place a prefix combinator after the first bound function of each branch.
@@ -1200,13 +1217,39 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
             function.* = operand;
             try result.append(a, .{ .find = function });
         } else if (std.mem.eql(u8, name, "Recurse") or std.mem.eql(u8, name, "Recurse1")) {
-            const functions = try a.alloc(Instruction, 3);
-            for (functions, 0..) |*function, operand_index| {
-                function.* = result.pop() orelse return error.ExpectedFunction;
-                const arity = @import("runtime.zig").functionArity(function.*) orelse return error.ExpectedFunction;
-                if (arity != 1 and !(operand_index == 2 and arity == 2)) return error.WrongNumberOfArguments;
+            const functions = try popArguments(&result, name);
+            if (functions.len != 3) {
+                std.debug.print("`{s} [{{base children combine}}]` takes three functions, not {d}.\n", .{ name, functions.len });
+                return error.WrongNumberOfArguments;
+            }
+            for (functions, 0..) |function, operand_index| {
+                const arity = @import("runtime.zig").functionArity(function) orelse 0;
+                try requireListArity(function, name, if (operand_index == 2 and arity == 2) 2 else 1);
             }
             try result.append(a, .{ .recurse = .{ .base = &functions[0], .children = &functions[1], .combine = &functions[2], .child_indices = std.mem.eql(u8, name, "Recurse1") } });
+        } else if (std.mem.eql(u8, name, "Fanout")) {
+            const functions = try popArguments(&result, name);
+            for (functions) |function| try requireListArity(function, name, 1);
+            try result.append(a, .{ .fanout = functions });
+        } else if (std.mem.eql(u8, name, "Match")) {
+            const items = try popArguments(&result, name);
+            if (items.len % 2 != 0) {
+                std.debug.print("`Match [{{\"f1\" g1 \"f2\" g2 ...}}]` takes pairs of a format string and a function.\n", .{});
+                return error.WrongNumberOfArguments;
+            }
+            const patterns = try a.alloc(@import("runtime.zig").Value, items.len / 2);
+            const functions = try a.alloc(Instruction, items.len / 2);
+            for (patterns, functions, 0..) |*pattern, *function, pair| {
+                const folded = try foldValue(a, items[2 * pair]);
+                if (folded != .literal or folded.literal.tuple != null or folded.literal.shape.len > 1) {
+                    std.debug.print("`Match [{{...}}]` expected a format string at position {d}.\n", .{2 * pair + 1});
+                    return error.ExpectedLiteral;
+                }
+                pattern.* = folded.literal;
+                try requireListArity(items[2 * pair + 1], name, 1);
+                function.* = items[2 * pair + 1];
+            }
+            try result.append(a, .{ .match = .{ .patterns = patterns, .functions = functions } });
         } else if (std.mem.eql(u8, name, "MapScan") or std.mem.eql(u8, name, "MapFold")) {
             const operation = result.pop() orelse return error.ExpectedFunction;
             const mapper = result.pop() orelse return error.ExpectedFunction;
@@ -1330,6 +1373,10 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
             bound.* = .{ .dynamic_applied = .{ .function = function, .argument = application.argument } };
         }
     }
+    for (result.items) |item| if (item == .arguments) {
+        std.debug.print("`[{{...}}]` holds the arguments of a HOF; to fan out, write `Fanout [{{f g h}}]`.\n", .{});
+        return error.InvalidSyntax;
+    };
     std.mem.reverse(Instruction, result.items);
     return result.toOwnedSlice(a);
 }
