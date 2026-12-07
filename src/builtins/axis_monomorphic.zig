@@ -242,7 +242,9 @@ fn leadingRows(a: std.mem.Allocator, x: Value) ![]const Value {
 /// is a hole, and return what fills each hole. The whole string must match; a hole matches as few
 /// characters as it can, but at least one unless only an empty match works. Each capture that parses
 /// as a literal (`3`, `¯2.5`, `[1 2]`) becomes that number or array, any other stays a string.
-/// Captures of one shape are stacked, `"1 to 3" |> antiformat,"_ to _"` is `[1 3]`; otherwise they form a tuple.
+/// A `*` is a hole whose text is matched but not captured, to skip a prefix or suffix:
+/// `"1 at B" |> antiformat,"_ at *"` is `1`. A single capture is returned as is, like `format`
+/// fills a single hole with its whole argument. Several captures of one shape are stacked, `"1 to 3" |> antiformat,"_ to _"` is `[1 3]`; otherwise they form a tuple.
 pub fn antiformat(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
     return antiformatQuiet(a, x, pattern) catch |err| {
         if (err == error.AntiformatMismatch) std.debug.print("AntiformatMismatch: string did not match the format string\n", .{});
@@ -264,18 +266,29 @@ pub fn antiformatQuiet(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
     if (x.shape.len > 1 or pattern.shape.len > 1) return error.InvalidInput;
     var parts: std.ArrayList([]const f64) = .empty;
     defer parts.deinit(a);
+    // Whether each hole is a `_` capture rather than a `*` wildcard.
+    var kept: std.ArrayList(bool) = .empty;
+    defer kept.deinit(a);
     var start: usize = 0;
-    for (pattern.data, 0..) |c, i| if (c == '_') {
+    for (pattern.data, 0..) |c, i| if (c == '_' or c == '*') {
         try parts.append(a, pattern.data[start..i]);
+        try kept.append(a, c == '_');
         start = i + 1;
     };
     try parts.append(a, pattern.data[start..]);
-    const holes = parts.items.len - 1;
+    const all_bounds = try a.alloc([2]usize, kept.items.len);
+    defer a.free(all_bounds);
+    if (!std.mem.startsWith(f64, x.data, parts.items[0]) or
+        !matchHoles(x.data, parts.items[1..], parts.items[0].len, all_bounds))
+        return error.AntiformatMismatch;
+    const holes = std.mem.count(bool, kept.items, &.{true});
     const bounds = try a.alloc([2]usize, holes);
     defer a.free(bounds);
-    if (!std.mem.startsWith(f64, x.data, parts.items[0]) or
-        !matchHoles(x.data, parts.items[1..], parts.items[0].len, bounds))
-        return error.AntiformatMismatch;
+    var hole: usize = 0;
+    for (all_bounds, kept.items) |bound, keep| if (keep) {
+        bounds[hole] = bound;
+        hole += 1;
+    };
     const captures = try a.alloc(Value, holes);
     for (captures, bounds) |*capture, bound| {
         const text: Value = .{ .data = x.data[bound[0]..bound[1]], .shape = try a.dupe(usize, &.{bound[1] - bound[0]}) };
@@ -285,6 +298,7 @@ pub fn antiformatQuiet(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
         };
     }
     if (holes == 0) return .{ .tuple = captures };
+    if (holes == 1) return captures[0];
     for (captures[1..]) |capture| {
         if (!std.mem.eql(usize, capture.shape, captures[0].shape)) return .{ .tuple = captures };
     }
