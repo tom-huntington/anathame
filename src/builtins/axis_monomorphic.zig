@@ -193,6 +193,51 @@ pub fn unsqueeze(a: std.mem.Allocator, x: Value, axis_: Value) !Value {
     return .{ .data = x.data, .shape = try std.mem.concat(a, usize, &.{ x.shape[0..position], &one, x.shape[position..] }) };
 }
 
+/// Uiua's format string: fill each `_` hole of the format string `pattern` with an item of `x`, the
+/// inverse of `unformat`. A tuple gives its elements, an array its rows along the leading axis, but
+/// with a single hole `x` fills it whole. A scalar is written as a number (`-2.5`, as `to_string`), a vector
+/// as the string of its code points: `[1 3] |> format,"_ to _"` is `"1 to 3"`.
+pub fn format(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
+    if (pattern.tuple != null) return error.ExpectedArray;
+    if (pattern.shape.len > 1) return error.InvalidInput;
+    const holes = std.mem.count(f64, pattern.data, &.{'_'});
+    const items: []const Value = if (holes == 1) &.{x} else if (x.tuple) |elements| elements else try leadingRows(a, x);
+    if (items.len != holes) {
+        std.debug.print("FormatMismatch: the format string has {d} holes but got {d} values\n", .{ holes, items.len });
+        return error.InvalidInput;
+    }
+    var text: std.ArrayList(f64) = .empty;
+    defer text.deinit(a);
+    var hole: usize = 0;
+    for (pattern.data) |c| {
+        if (c != '_') {
+            try text.append(a, c);
+            continue;
+        }
+        const item = items[hole];
+        hole += 1;
+        if (item.tuple != null or item.shape.len > 1) return error.InvalidInput;
+        if (item.shape.len == 1) {
+            try text.appendSlice(a, item.data);
+            continue;
+        }
+        const number = try std.fmt.allocPrint(a, "{d}", .{item.data[0]});
+        defer a.free(number);
+        for (number) |byte| try text.append(a, @floatFromInt(byte));
+    }
+    const shape = try a.dupe(usize, &.{text.items.len});
+    return .{ .data = try text.toOwnedSlice(a), .shape = shape };
+}
+
+/// The rows of an array along its leading axis.
+fn leadingRows(a: std.mem.Allocator, x: Value) ![]const Value {
+    if (x.shape.len == 0) return a.dupe(Value, &.{x});
+    const items = try a.alloc(Value, x.shape[0]);
+    const width = if (x.shape[0] == 0) 0 else x.data.len / x.shape[0];
+    for (items, 0..) |*item, i| item.* = .{ .data = x.data[i * width ..][0..width], .shape = x.shape[1..] };
+    return items;
+}
+
 /// Uiua's un format string: match the string `x` against the format string `pattern`, in which each `_`
 /// is a hole, and return what fills each hole. The whole string must match; a hole matches as few
 /// characters as it can, but at least one unless only an empty match works. Each capture that parses
