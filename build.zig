@@ -161,6 +161,15 @@ pub fn build(b: *std.Build) void {
         }),
     });
     test_step.dependOn(&runTests(b, aoc_tests).step);
+    const bug_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/bugs.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "anathame", .module = mod }},
+        }),
+    });
+    test_step.dependOn(&runTests(b, bug_tests).step);
     // Run without the build runner's test protocol so printed results go directly
     // to the terminal, and execute every time the aoc step is requested.
     const run_aoc = std.Build.Step.Run.create(b, "run aoc");
