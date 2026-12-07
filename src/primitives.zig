@@ -12,6 +12,8 @@ pub const partial_inverses = std.StaticStringMap([]const u8).initComptime(.{
     .{ "sub", "add" },
     .{ "base", "antibase" },
     .{ "antibase", "base" },
+    .{ "split", "antisplit" },
+    .{ "antisplit", "split" },
 });
 /// Anti inverses: `log,b` (the base-`b` logarithm) is undone by `Flip,b power` (`b` raised to it),
 /// and `Flip,b power` by `log,b`. The bound argument moves to the other side.
@@ -72,7 +74,7 @@ pub fn arity(name: []const u8) ?usize {
         .{ "base", {} },           .{ "join", {} },          .{ "couple", {} },          .{ "distance", {} },
         .{ "quadrance", {} },      .{ "stride", {} },        .{ "stride.vec", {} },      .{ "count", {} },
         .{ "take", {} },           .{ "drop", {} },          .{ "prepend", {} },         .{ "indexin", {} },      .{ "memberof", {} },
-        .{ "select", {} },         .{ "split", {} },         .{ "split.first", {} },     .{ "keep", {} },
+        .{ "select", {} },         .{ "split", {} },         .{ "split.first", {} }, .{ "antisplit", {} },     .{ "keep", {} },
         .{ "antibase", {} },       .{ "regex.ismatch", {} }, .{ "regex.all", {} },   .{ "regex.first", {} },      .{ "convolve.same", {} },
         .{ "convolve.valid", {} }, .{ "convolve.full", {} }, .{ "cartesian_pow", {} },   .{ "compare", {} },
         .{ "cons", {} },           .{ "case", {} },          .{ "power", {} },          .{ "log", {} },           .{ "replace", {} },         .{ "unsqueeze", {} },      .{ "antiformat", {} }, .{ "antiformat.empty", {} },      .{ "format", {} },

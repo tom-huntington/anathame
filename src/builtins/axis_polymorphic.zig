@@ -734,6 +734,30 @@ fn splitImpl(a: std.mem.Allocator, input: Value, delimiter: Value, first_only: b
     return .{ .data = data, .shape = shape };
 }
 
+/// The inverse of `split`: join the pieces, a tuple's elements or an array's rows, with the delimiter between them.
+pub fn antisplit(a: std.mem.Allocator, x: Value, delimiter: Value) !Value {
+    if (delimiter.tuple != null or delimiter.shape.len > 1) return error.InvalidInput;
+    const pieces: []const Value = if (x.tuple) |elements| elements else blk: {
+        if (x.shape.len == 0) return error.InvalidInput;
+        const row_count = x.shape[0];
+        const width = if (row_count == 0) 0 else x.data.len / row_count;
+        const rows = try a.alloc(Value, row_count);
+        for (rows, 0..) |*row, i| row.* = .{ .data = x.data[i * width ..][0..width], .shape = x.shape[1..] };
+        break :blk rows;
+    };
+    defer if (x.tuple == null) a.free(pieces);
+    var data: std.ArrayList(f64) = .empty;
+    errdefer data.deinit(a);
+    for (pieces, 0..) |piece, i| {
+        if (piece.tuple != null or piece.shape.len > 1) return error.InvalidInput;
+        if (i > 0) try data.appendSlice(a, delimiter.data);
+        try data.appendSlice(a, piece.data);
+    }
+    const shape = try a.dupe(usize, &.{data.items.len});
+    errdefer a.free(shape);
+    return .{ .data = try data.toOwnedSlice(a), .shape = shape };
+}
+
 /// Indices that sort each trailing-axis vector in ascending order.
 pub fn rise(a: std.mem.Allocator, value: Value, _: Value) !Value {
     return grade(a, value, false);
