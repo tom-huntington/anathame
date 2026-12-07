@@ -139,6 +139,7 @@ A `_` after a name or number is a strand separator, so strand placeholders as `_
 Supported types are f64 values, multidimensional f64 arrays, and tuples. 
 Strings are f64 code points. `debug.str`, `Debug.str` will print them as strings.
 `Debug f` prints the arguments and result of `f`; `Debug.shape f` prints only their shapes; `Debug.str f` prints them as strings.
+`# Display.string` on a line of its own prints the program's results as strings, as `debug.str` does.
 `print` is dyadic: it prints its second argument as a string and returns its first, so `print,"msg"` logs `msg` and passes its argument through.
 `Print,"msg" f` prints `msg` each time it is called, then calls `f`.
 
