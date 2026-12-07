@@ -241,6 +241,10 @@ fn singleFunction(a: std.mem.Allocator, body: []const Instruction) !?Instruction
 
 pub fn parseProgram(a: std.mem.Allocator, source: []const u8) !Instruction {
     const instructions = try parse(a, source);
+    if (instructions.len > 1) {
+        const code = std.mem.trim(u8, source, " \t\r\n");
+        std.debug.print("A combination of functions needs a scope that declares its arity: is the code missing a `\\`, `\\\\`, `(...)` or `{{...}}`?\nMonadic: `\\ {s}` or `({s})`\nDyadic:  `\\\\ {s}` or `{{{s}}}`\n", .{ code, code, code, code });
+    }
     if (instructions.len != 1) return error.InvalidSyntax;
     if (isTriadic(instructions[0])) return error.WrongNumberOfArguments;
     if (instructions[0] == .scope) return instructions[0];
