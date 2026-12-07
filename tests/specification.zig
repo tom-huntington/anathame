@@ -7,7 +7,7 @@ const expected_result = @import("helpers.zig").expected_result;
 test "part1 regex on the to_string output" {
     // Match each row of character codes independently.
     try expected_result("[49_49 49_50]",
-        \\ re.Matches "^(\d+)\1$"
+        \\ regex.ismatch,"^(\d+)\1$"
     , "[1 0]", @src());
 }
 
@@ -217,24 +217,24 @@ test "Standard library" {
 }
 
 test "Regex" {
-    // regex functions bind tightly to literal on right
+    // regex functions are dyadic: the string on the left, the pattern on the right
     try expect_output(
-        \\ re.Matches "^(\d+)\1$"
+        \\ regex.ismatch,"^(\d+)\1$"
     , .{
         \\"99"
     }, "1");
     try expect_output(
-        \\ re.Matches "^(\d+)\1$"
+        \\ regex.ismatch,"^(\d+)\1$"
     , .{
         \\"1010"
     }, "1");
     try expect_output(
-        \\ re.Matches "^(\d+)\1$"
+        \\ regex.ismatch,"^(\d+)\1$"
     , .{
         \\"101"
     }, "0");
     try expect_output(
-        \\ re.Findall "(\d+)-(\d+)"
+        \\ regex.all,"(\d+)-(\d+)"
     , .{
         \\$ 11-22,95-115,
         \\$ 998-1012

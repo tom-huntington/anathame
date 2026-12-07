@@ -16,7 +16,8 @@ fn stringBytes(a: std.mem.Allocator, value: Value) ![]u8 {
     return bytes.toOwnedSlice(a);
 }
 
-pub fn Matches(a: std.mem.Allocator, input: Value, pattern: Value) !Value {
+/// 1 where the pattern matches each row string, else 0.
+pub fn ismatch(a: std.mem.Allocator, input: Value, pattern: Value) !Value {
     const pattern_bytes = try stringBytes(a, pattern);
     defer a.free(pattern_bytes);
     var compiled = try regex.Regex.compile(a, pattern_bytes);
@@ -35,7 +36,7 @@ pub fn Matches(a: std.mem.Allocator, input: Value, pattern: Value) !Value {
 }
 
 /// Find non-overlapping numeric matches, or numeric capture groups when present.
-pub fn Findall(a: std.mem.Allocator, input: Value, pattern: Value) !Value {
+pub fn all(a: std.mem.Allocator, input: Value, pattern: Value) !Value {
     const pattern_bytes = try stringBytes(a, pattern);
     defer a.free(pattern_bytes);
     const input_bytes = try stringBytes(a, input);
@@ -65,4 +66,32 @@ pub fn Findall(a: std.mem.Allocator, input: Value, pattern: Value) !Value {
     else
         try a.dupe(usize, &.{ matches.len, columns });
     return .{ .data = data, .shape = shape };
+}
+
+fn codepoints(a: std.mem.Allocator, bytes: []const u8) !Value {
+    var data: std.ArrayList(f64) = .empty;
+    errdefer data.deinit(a);
+    var iterator = (try std.unicode.Utf8View.init(bytes)).iterator();
+    while (iterator.nextCodepoint()) |cp| try data.append(a, @floatFromInt(cp));
+    return .{ .data = try data.toOwnedSlice(a), .shape = try a.dupe(usize, &.{data.items.len}) };
+}
+
+/// The first match as a string, its capture group when there is one, or a tuple of its capture groups.
+pub fn first(a: std.mem.Allocator, input: Value, pattern: Value) !Value {
+    const pattern_bytes = try stringBytes(a, pattern);
+    defer a.free(pattern_bytes);
+    const input_bytes = try stringBytes(a, input);
+    defer a.free(input_bytes);
+    var compiled = try regex.Regex.compile(a, pattern_bytes);
+    defer compiled.deinit();
+    var match = (try compiled.find(input_bytes)) orelse {
+        std.debug.print("RegexNoMatch: \"{s}\" does not match \"{s}\"\n", .{ input_bytes, pattern_bytes });
+        return error.RegexNoMatch;
+    };
+    defer match.deinit(a);
+    if (match.captures.len == 0) return codepoints(a, match.slice);
+    if (match.captures.len == 1) return codepoints(a, match.captures[0]);
+    const captures = try a.alloc(Value, match.captures.len);
+    for (captures, match.captures) |*capture, bytes| capture.* = try codepoints(a, bytes);
+    return .{ .tuple = captures };
 }

@@ -538,7 +538,9 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             const is_pad = std.mem.eql(u8, name, "pad");
             const is_reshape_fill = std.mem.eql(u8, name, "reshape.fill");
             if (previous.* == .primitive and !is_pad and !is_reshape_fill and try @import("primitives.zig").requireArity(name) != 2) return error.WrongNumberOfArguments;
-            const argument = (try lexer.next()) orelse return error.ExpectedLiteral;
+            const raw_argument = (try lexer.next()) orelse return error.ExpectedLiteral;
+            // Regex pattern literals preserve backslashes for the regex parser: `regex.ismatch,"\d+"`.
+            const argument = if (std.mem.startsWith(u8, name, "regex.") and raw_argument[0] == '"') try std.mem.replaceOwned(u8, a, raw_argument, "\\", "\\\\") else raw_argument;
             const parsed_argument = (try valueExpression(a, lexer, argument, names, 0)) orelse return error.ExpectedLiteral;
             if (is_pad) {
                 const fill = try a.create(Instruction);
@@ -646,15 +648,6 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             const suffix = if (dot) |i| token[i..] else if (std.mem.eql(u8, name, "second")) "" else ".r";
             const index = if (std.mem.eql(u8, name, "first")) "0" else if (std.mem.eql(u8, name, "last")) "-1" else "1";
             try result.appendSlice(a, try parse(a, try std.fmt.allocPrint(a, "select{s},{s}", .{ suffix, index })));
-            continue;
-        }
-        if (std.mem.startsWith(u8, token, "re.") and @import("primitives.zig").known(token)) {
-            const pattern = (try lexer.next()) orelse return error.ExpectedLiteral;
-            // Regex literals preserve backslashes for the regex parser.
-            const escaped = if (pattern[0] == '"') try std.mem.replaceOwned(u8, a, pattern, "\\", "\\\\") else pattern;
-            defer if (pattern[0] == '"') a.free(escaped);
-            const argument = (try strand(a, lexer, escaped, names)) orelse return error.ExpectedLiteral;
-            try result.append(a, .{ .partial = .{ .name = token, .argument = argument } });
             continue;
         }
         if (std.mem.indexOfScalar(u8, token, '.')) |dot| {

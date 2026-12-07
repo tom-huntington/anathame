@@ -73,7 +73,7 @@ pub fn arity(name: []const u8) ?usize {
         .{ "quadrance", {} },      .{ "stride", {} },        .{ "stride.vec", {} },      .{ "count", {} },
         .{ "take", {} },           .{ "drop", {} },          .{ "prepend", {} },         .{ "indexin", {} },      .{ "memberof", {} },
         .{ "select", {} },         .{ "split", {} },         .{ "split.first", {} },     .{ "keep", {} },
-        .{ "antibase", {} },       .{ "re.Matches", {} },    .{ "re.Findall", {} },      .{ "convolve.same", {} },
+        .{ "antibase", {} },       .{ "regex.ismatch", {} }, .{ "regex.all", {} },   .{ "regex.first", {} },      .{ "convolve.same", {} },
         .{ "convolve.valid", {} }, .{ "convolve.full", {} }, .{ "cartesian_pow", {} },   .{ "compare", {} },
         .{ "cons", {} },           .{ "case", {} },          .{ "power", {} },          .{ "log", {} },           .{ "replace", {} },         .{ "unsqueeze", {} },      .{ "unformat", {} },      .{ "format", {} },
     });
@@ -394,9 +394,9 @@ pub fn lookup(name: []const u8) ?Function {
         }
         return null;
     }
-    if (std.mem.startsWith(u8, name, "re.")) {
+    if (std.mem.startsWith(u8, name, "regex.")) {
         inline for (comptime std.meta.declarations(@import("builtins/regex_builtins.zig"))) |decl| {
-            if (std.mem.eql(u8, name[3..], decl)) return &@field(@import("builtins/regex_builtins.zig"), decl);
+            if (std.mem.eql(u8, name[6..], decl)) return &@field(@import("builtins/regex_builtins.zig"), decl);
         }
         return null;
     }
