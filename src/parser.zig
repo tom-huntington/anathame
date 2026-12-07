@@ -43,6 +43,8 @@ pub const Instruction = union(enum) {
     debug: *const Instruction,
     debugshape: *const Instruction,
     debugstr: *const Instruction,
+    /// `Print,"msg" f`: print `message` as a string, then call f.
+    print: struct { function: *const Instruction, message: @import("runtime.zig").Value },
     /// `Diskcache f`: f, cached on disk under a hash of `code` (the source of f) and the inputs.
     diskcache: struct { function: *const Instruction, code: []const u8 },
     reduce: *const Instruction,
@@ -1229,6 +1231,16 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
                 bound = .{ .applied = .{ .function = logged, .argument = instruction.partial.argument } };
             }
             try result.append(a, bound);
+        } else if (std.mem.eql(u8, name, "Print")) {
+            if (instruction != .partial) {
+                std.debug.print("`Print` takes its message with a comma: `Print,\"message\" f`.\n", .{});
+                return error.WrongNumberOfArguments;
+            }
+            const operand = result.pop() orelse return error.ExpectedFunction;
+            _ = @import("runtime.zig").functionArity(operand) orelse return error.ExpectedFunction;
+            const function = try a.create(Instruction);
+            function.* = operand;
+            try result.append(a, .{ .print = .{ .function = function, .message = instruction.partial.argument } });
         } else if (std.mem.eql(u8, name, "Unc") or std.mem.eql(u8, name, "Unj") or std.mem.eql(u8, name, "Uny")) {
             const operand = result.pop() orelse return error.ExpectedFunction;
             if (operand == .combinator or operand == .literal) return error.ExpectedFunction;

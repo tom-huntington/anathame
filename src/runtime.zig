@@ -308,6 +308,14 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             retain_x = false;
             continue;
         }
+        if (instruction == .print) {
+            try @import("logging.zig").printArguments(memory.allocator(), instruction.print.message, null, true, null);
+            const temporary = try evaluateScope(memory, &.{instruction.print.function.*}, first_argument, second_argument);
+            result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
+            first_function = false;
+            retain_x = false;
+            continue;
+        }
         if (instruction == .debug or instruction == .debugshape or instruction == .debugstr) {
             const shapes = instruction == .debugshape;
             const strings = instruction == .debugstr;
@@ -577,6 +585,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .pad, .reshape_fill, .each_fill => 2,
         .partial, .applied, .dynamic_applied => 1,
         .debug, .debugshape, .debugstr => |f| functionArity(f.*),
+        .print => |p| functionArity(p.function.*),
         .diskcache => |d| functionArity(d.function.*),
         .under => |u| functionArity(u.function.*),
         .tuples => 2,
