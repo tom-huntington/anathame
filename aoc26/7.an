@@ -1,7 +1,7 @@
 
 fetchline = δ{ Debug.str format,"\n_ (.*)"  Flip regex.first }
 
-basecase =\\ fetchline unformat.empty,"is at _,_" 
+basecase =\\ fetchline antiformat.empty,"is at _,_" 
 
 children =\\ fetchline Match ⟦
 "is _,_ from _" take,-1
@@ -9,7 +9,7 @@ children =\\ fetchline Match ⟦
 ⟧
 
 combine =\\λ fetchline,𝕫 |δ Switch ⟦ {kite length dec} 
-{ unformat,"is _,_ from " |sigma add  } # child length 1
+{ antiformat,"is _,_ from " |sigma add  } # child length 1
 { kite Unc add half } # child length 2
 ⟧
 

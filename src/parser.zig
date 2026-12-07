@@ -28,7 +28,7 @@ pub const Instruction = union(enum) {
     fanout: []const Instruction,
     /// `[{a b c}]`: the arguments of a HOF taking three or more, such as `Recurse [{base children combine}]`.
     arguments: []const Instruction,
-    /// `Match [{"f1" g1 "f2" g2}]`: unformat with the first format string that matches, then apply its function.
+    /// `Match [{"f1" g1 "f2" g2}]`: antiformat with the first format string that matches, then apply its function.
     match: struct { patterns: []const @import("runtime.zig").Value, functions: []const Instruction },
     table: *const Instruction,
     flip: *const Instruction,

@@ -42,12 +42,12 @@ pub fn fanout(memory: *ReservedBumpAllocator, x: Value, functions: []const @impo
     return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{functions.len}, results[0].shape }) };
 }
 
-/// Unformat `x` with the first format string that matches it, then apply that format string's function to the captures.
+/// Antiformat `x` with the first format string that matches it, then apply that format string's function to the captures.
 pub fn match(memory: *ReservedBumpAllocator, x: Value, arms: @FieldType(@import("../parser.zig").Instruction, "match")) anyerror!Value {
     const a = memory.allocator();
     for (arms.patterns, arms.functions) |pattern, function| {
-        const captures = @import("axis_monomorphic.zig").unformatQuiet(a, x, pattern) catch |err| switch (err) {
-            error.UnformatMismatch => continue,
+        const captures = @import("axis_monomorphic.zig").antiformatQuiet(a, x, pattern) catch |err| switch (err) {
+            error.AntiformatMismatch => continue,
             else => return err,
         };
         return evaluateScope(memory, &.{function}, captures, captures);
