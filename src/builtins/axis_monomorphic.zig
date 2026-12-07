@@ -193,6 +193,69 @@ pub fn unsqueeze(a: std.mem.Allocator, x: Value, axis_: Value) !Value {
     return .{ .data = x.data, .shape = try std.mem.concat(a, usize, &.{ x.shape[0..position], &one, x.shape[position..] }) };
 }
 
+/// Uiua's un format string: match the string `x` against the format string `pattern`, in which each `_`
+/// is a hole, and return what fills each hole. The whole string must match; a hole matches as few
+/// characters as it can, but at least one unless only an empty match works. Each capture that parses
+/// as a literal (`3`, `¯2.5`, `[1 2]`) becomes that number or array, any other stays a string.
+/// Captures of one shape are stacked, `"1 to 3" |> unformat,"_ to _"` is `[1 3]`; otherwise they form a tuple.
+pub fn unformat(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
+    if (x.tuple != null or pattern.tuple != null) return error.ExpectedArray;
+    if (x.shape.len > 1 or pattern.shape.len > 1) return error.InvalidInput;
+    var parts: std.ArrayList([]const f64) = .empty;
+    defer parts.deinit(a);
+    var start: usize = 0;
+    for (pattern.data, 0..) |c, i| if (c == '_') {
+        try parts.append(a, pattern.data[start..i]);
+        start = i + 1;
+    };
+    try parts.append(a, pattern.data[start..]);
+    const holes = parts.items.len - 1;
+    const bounds = try a.alloc([2]usize, holes);
+    defer a.free(bounds);
+    if (!std.mem.startsWith(f64, x.data, parts.items[0]) or
+        !matchHoles(x.data, parts.items[1..], parts.items[0].len, bounds))
+    {
+        std.debug.print("UnformatMismatch: string did not match the format string\n", .{});
+        return error.UnformatMismatch;
+    }
+    const captures = try a.alloc(Value, holes);
+    for (captures, bounds) |*capture, bound| {
+        const text: Value = .{ .data = x.data[bound[0]..bound[1]], .shape = try a.dupe(usize, &.{bound[1] - bound[0]}) };
+        capture.* = @import("literal_eval.zig").evaluate(a, text, null) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => text,
+        };
+    }
+    if (holes == 0) return .{ .tuple = captures };
+    for (captures[1..]) |capture| {
+        if (!std.mem.eql(usize, capture.shape, captures[0].shape)) return .{ .tuple = captures };
+    }
+    const width = captures[0].data.len;
+    const data = try a.alloc(f64, holes * width);
+    for (captures, 0..) |capture, i| @memcpy(data[i * width ..][0..width], capture.data);
+    return .{ .data = data, .shape = try std.mem.concat(a, usize, &.{ &.{holes}, captures[0].shape }) };
+}
+
+/// Find where each hole ends, the hole starting at `start` and followed by `rest[0]`, by backtracking
+/// as the regex `(.+?|.*)` would; the last part must end the string.
+fn matchHoles(text: []const f64, rest: []const []const f64, start: usize, bounds: [][2]usize) bool {
+    if (rest.len == 0) return start == text.len;
+    const literal = rest[0];
+    if (text.len - start < literal.len) return false;
+    const room = text.len - start - literal.len;
+    // Non-empty lengths first, shortest first, then the empty capture.
+    for (0..room + 1) |k| {
+        const len = if (k == room) 0 else k + 1;
+        const end = start + len;
+        if (!std.mem.eql(f64, text[end..][0..literal.len], literal)) continue;
+        if (matchHoles(text, rest[1..], end + literal.len, bounds[1..])) {
+            bounds[0] = .{ start, end };
+            return true;
+        }
+    }
+    return false;
+}
+
 /// Remove every length-one axis without changing the array's data.
 pub fn squeeze(a: std.mem.Allocator, x: Value, _: Value) !Value {
     if (x.tuple != null) return error.ExpectedArray;

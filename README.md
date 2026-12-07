@@ -133,6 +133,7 @@ Dyadic pervasives broadcast like numpy: shapes align on trailing axes and length
 `couple.vec` pairs whole vectors instead (`[1 2] [3 4] |> couple.vec` is `[1_2 3_4]`), and `couple.mat` whole matrices; their frames broadcast.
 `join.vec` joins vectors along the axis before them, as Uiua's `join` does rows: `[1_2 5_6] [3 4] |> join.vec` is `[1_2 5_6 3_4]`. A lower-rank argument repeats to fill a vector (`[1_2] 0 |> join.vec` is `[1_2 0_0]`), and the frames broadcast.
 `unsqueeze,i` inserts a length-1 axis at position `i`, as numpy's `expand_dims`; a negative `i` counts from the end: `unsqueeze,0` on shape `{2,3}` gives `{1,2,3}` and `unsqueeze,-1` gives `{2,3,1}`.
+`unformat,f` is Uiua's un format string: it matches a string against the format string `f`, whose `_` are holes, and returns what fills them. Each capture that parses as a literal becomes a number or array, any other stays a string; captures of one shape are stacked, others form a tuple: `"1 to 3" |> unformat,"_ to _"` is `[1 3]`.
 `inv` takes the reciprocal of each element (`[2 4] |> inv` is `[0.5 0.25]`); `inv.mat` instead inverts each trailing 2x2 or 3x3 matrix (`[1_2 3_4] |> inv.mat` is `[¯2_1 1.5_¯0.5]`).
 `round` rounds each element to the nearest integer, halves away from zero (`[1.5 ¯2.5 0.4] |> round` is `[2 ¯3 0]`).
 `power` raises `x` to the power `y` elementwise (`2 [1 2 3] |> power` is `[2 4 8]`).
