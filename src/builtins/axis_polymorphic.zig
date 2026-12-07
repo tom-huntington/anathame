@@ -5,10 +5,60 @@ const std = @import("std");
 const Value = @import("../runtime.zig").Value;
 
 /// Keep first occurrences independently in each trailing-axis vector.
+/// On a tuple, keep the first occurrence of each item, comparing items by shape and data.
 pub fn deduplicate(a: std.mem.Allocator, x: Value, _: Value) !Value {
-    if (x.tuple != null) return error.ExpectedArray;
+    if (x.tuple) |items| return deduplicateTuple(a, items);
     if (x.shape.len == 0) return x;
     return deduplicateComponents(a, x, 0);
+}
+
+fn numberKey(item: f64) u64 {
+    // Uiua considers all NaNs equal, as well as signed zeros.
+    return if (std.math.isNan(item)) 0x7ff8000000000000 else if (item == 0) 0 else @bitCast(item);
+}
+
+const ValueContext = struct {
+    fn update(hasher: *std.hash.Wyhash, value: Value) void {
+        if (value.tuple) |items| {
+            hasher.update(std.mem.asBytes(&items.len));
+            for (items) |item| update(hasher, item);
+            return;
+        }
+        hasher.update(std.mem.sliceAsBytes(value.shape));
+        for (value.data) |item| {
+            const bits = numberKey(item);
+            hasher.update(std.mem.asBytes(&bits));
+        }
+    }
+    pub fn hash(_: @This(), value: Value) u64 {
+        var hasher = std.hash.Wyhash.init(0);
+        update(&hasher, value);
+        return hasher.final();
+    }
+    pub fn eql(self: @This(), lhs: Value, rhs: Value) bool {
+        if ((lhs.tuple == null) != (rhs.tuple == null)) return false;
+        if (lhs.tuple) |l| {
+            const r = rhs.tuple.?;
+            if (l.len != r.len) return false;
+            for (l, r) |li, ri| if (!self.eql(li, ri)) return false;
+            return true;
+        }
+        if (!std.mem.eql(usize, lhs.shape, rhs.shape) or lhs.data.len != rhs.data.len) return false;
+        for (lhs.data, rhs.data) |l, r| if (numberKey(l) != numberKey(r)) return false;
+        return true;
+    }
+};
+
+fn deduplicateTuple(a: std.mem.Allocator, items: []const Value) !Value {
+    var seen: std.HashMap(Value, void, ValueContext, std.hash_map.default_max_load_percentage) = .init(a);
+    defer seen.deinit();
+    var unique: std.ArrayList(Value) = .empty;
+    defer unique.deinit(a);
+    for (items) |item| {
+        const entry = try seen.getOrPut(item);
+        if (!entry.found_existing) try unique.append(a, item);
+    }
+    return .{ .tuple = try unique.toOwnedSlice(a) };
 }
 
 /// Deduplicate cells along the axis preceding the selected component dimensions.
@@ -22,10 +72,7 @@ pub fn deduplicateComponents(a: std.mem.Allocator, x: Value, dimensions: usize) 
     var groups: usize = 1;
     for (x.shape[0..axis]) |dim| groups = try std.math.mul(usize, groups, dim);
     const Context = struct {
-        fn key(item: f64) u64 {
-            // Uiua considers all NaNs equal, as well as signed zeros.
-            return if (std.math.isNan(item)) 0x7ff8000000000000 else if (item == 0) 0 else @bitCast(item);
-        }
+        const key = numberKey;
         pub fn hash(_: @This(), items: []const f64) u64 {
             var hasher = std.hash.Wyhash.init(0);
             for (items) |item| {
