@@ -196,6 +196,22 @@ pub fn switchValue(memory: *ReservedBumpAllocator, x: Value, condition: Value, b
     return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{count}, output_shape.? }) };
 }
 
+/// Call the index function, then the branch it selects, with the same arguments.
+pub fn switchList(memory: *ReservedBumpAllocator, x: Value, y: Value, s: @FieldType(@import("../parser.zig").Instruction, "switch_list")) anyerror!Value {
+    const second = if (s.arity == 1) x else y;
+    const index = try evaluateScope(memory, &.{s.index.*}, x, second);
+    if (index.tuple != null or index.shape.len != 0) {
+        std.debug.print("Switch: the index function must return a scalar\n", .{});
+        return error.ExpectedScalar;
+    }
+    const i = index.data[0];
+    if (i != @floor(i) or i < 0 or i >= @as(f64, @floatFromInt(s.branches.len))) {
+        std.debug.print("Switch: index {d} is not one of the {d} branches\n", .{ i, s.branches.len });
+        return error.IndexOutOfBounds;
+    }
+    return evaluateScope(memory, &.{s.branches[@intFromFloat(i)]}, x, second);
+}
+
 /// Map tuple elements or trailing array components and stack the results;
 /// non-rectangular results are returned as a tuple, nested along the frame.
 pub fn each(memory: *ReservedBumpAllocator, x: Value, function: *const @import("../parser.zig").Instruction, fill: ?Value, dimensions: usize) anyerror!Value {

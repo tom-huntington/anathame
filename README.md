@@ -65,10 +65,10 @@ Scale = Lambda \lambda _f mul,_y
 The standard library HOFs `Filter` (`Lambda\ _f |s keep.comp`), `Pairwise` (`Lambda Stencil,2 _f`),
 `Sort.by` (`Lambda\ _f rise |s select`) and `Fix` (`Lambda Repeat.comp,inf _f`) are defined the same way.
 `Repeat,inf f` repeats `f` until its value stops changing.
-`Replaceif f` (`Lambda \lambda Each.comp _f |s Switch identity kite,_y`) is dyadic: it replaces each component of `x`
+`Replaceif f` (`Lambda \lambda Each.comp _f |s Switchuiua identity kite,_y`) is dyadic: it replaces each component of `x`
 for which `f` is truthy with `y`: `Replaceif,0 (mod,2)` on `[1 2 3 4]` is `[0 2 0 4]`; `Replaceif.vec` replaces vectors.
 
-`[{ ... }]` holds the arguments of a HOF that takes three or more: `Fanout`, `Recurse` and `Match`.
+`[{ ... }]` holds the arguments of a HOF that takes three or more: `Fanout`, `Recurse`, `Match` and `Switch`.
 Each item is one function or value, so a combination of functions needs its own scope: `[{sum (sort first) Reduce mul}]`.
 `fmt` writes `[{...}]` as `⟦...⟧` (Mathematical White Square Brackets), which parses the same.
 
@@ -79,6 +79,10 @@ Each item is one function or value, so a combination of functions needs its own 
 `Match [{"f1" g1 "f2" g2 ...}]` takes pairs of a format string and a monadic function. It `unformat`s its argument
 with the first format string that matches and applies that string's function to the captures:
 `Match [{"is _,_ from _" take,-1 "is between _ and _" sum}]` on `"is between 2 and 9"` is `11`. It fails when no format string matches.
+
+`Switch [{makeindex f0 f1 f2 ...}]` takes functions of one arity, monadic or dyadic, and has that arity. It calls `makeindex`,
+which must return a scalar index, then calls the function at that index with the same arguments:
+`Switch [{less add sub}]` on `5` and `3` is `8`. `Switchuiua yes no` is the uiua-style switch, selecting by a boolean `y`, per row.
 
 `Flatmap f` maps `f` over each element like `Each`, then concatenates the results along their leading axis,
 so ragged results are joined too: `Flatmap iota` on `[1 2 3]` is `[0 0 1 0 1 2]`.

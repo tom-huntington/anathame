@@ -30,7 +30,7 @@ comptime {
 pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "Recurse") or std.mem.eql(u8, name, "Recurse1")) return 1;
     if (std.mem.eql(u8, name, "conjugate")) return 1;
-    if (std.mem.eql(u8, name, "Fanout") or std.mem.eql(u8, name, "Match")) return 1;
+    if (std.mem.eql(u8, name, "Fanout") or std.mem.eql(u8, name, "Match") or std.mem.eql(u8, name, "Switch")) return 1;
     if (std.mem.eql(u8, name, "InnerProduct")) return 2;
     if (std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill")) return 3;
     if (std.mem.eql(u8, name, "Each.fill")) return 2;
@@ -59,7 +59,7 @@ pub fn arity(name: []const u8) ?usize {
         .{ "Split", {} },          .{ "Repeat", {} },        .{ "Repeat.check", {} },
         .{ "Tuples", {} },        .{ "TuplesWith", {} },      .{ "Stencil", {} },
         .{ "Table", {} },          .{ "Rows", {} },          .{ "Flip", {} },            .{ "Focus", {} },         .{ "Join", {} },
-        .{ "Switch", {} },         .{ "Sort.with", {} },     .{ "Unc", {} },             .{ "Unj", {} },             .{ "MapAccum", {} },
+        .{ "Switchuiua", {} },     .{ "Sort.with", {} },     .{ "Unc", {} },             .{ "Unj", {} },             .{ "MapAccum", {} },
         .{ "Debug", {} },            .{ "Debugshape", {} }, .{ "Debug.shape", {} },.{ "ApplyUnder", {} },      .{ "Mapaccum", {} },
         .{ "add", {} },            .{ "mul", {} },           .{ "multiply", {} },        .{ "sub", {} },
         .{ "subtract", {} },       .{ "and", {} },           .{ "or", {} },              .{ "div", {} },
@@ -308,6 +308,7 @@ pub const names = [_][]const u8{
     "Flip",
     "Focus",
     "Join",
+    "Switchuiua",
     "Switch",
     "Sort.with",
     "Unc",

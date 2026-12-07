@@ -35,6 +35,8 @@ pub const Instruction = union(enum) {
     focus: *const Instruction,
     join: *const Instruction,
     switch_fn: struct { yes: *const Instruction, no: *const Instruction },
+    /// `Switch [{makeindex f0 f1 ...}]`: call makeindex, then the function it selects, with the same arguments.
+    switch_list: struct { index: *const Instruction, branches: []const Instruction, arity: usize },
     unc: *const Instruction,
     unj: *const Instruction,
     uny: *const Instruction,
@@ -83,7 +85,7 @@ pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
     .{ "Filter", "Lambda\\ _f |s keep.comp" },
     .{ "Fix", "Lambda Repeat.comp,inf _f" },
     .{ "Pairwise", "Lambda Stencil,2 _f" },
-    .{ "Replaceif", "Lambda \\lambda Each.comp _f |s Switch identity kite,_y" },
+    .{ "Replaceif", "Lambda \\lambda Each.comp _f |s Switchuiua identity kite,_y" },
     .{ "Sort.by", "Lambda\\ _f rise |s select" },
     .{ "combinations", "\\lambda Tuples.comp,_y less" },
     .{ "all", "Fold,1 and" },
@@ -1132,7 +1134,7 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
                 bound = .{ .applied = .{ .function = under, .argument = instruction.partial.argument } };
             }
             try result.append(a, bound);
-        } else if (std.mem.eql(u8, name, "Switch")) {
+        } else if (std.mem.eql(u8, name, "Switchuiua")) {
             const no = result.pop() orelse return error.ExpectedFunction;
             const yes = result.pop() orelse return error.ExpectedFunction;
             if (@import("runtime.zig").functionArity(yes) != 1 or @import("runtime.zig").functionArity(no) != 1) return error.WrongNumberOfArguments;
@@ -1227,6 +1229,16 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
                 try requireListArity(function, name, if (operand_index == 2 and arity == 2) 2 else 1);
             }
             try result.append(a, .{ .recurse = .{ .base = &functions[0], .children = &functions[1], .combine = &functions[2], .child_indices = std.mem.eql(u8, name, "Recurse1") } });
+        } else if (std.mem.eql(u8, name, "Switch")) {
+            const functions = try popArguments(&result, name);
+            if (functions.len < 2) {
+                std.debug.print("`Switch [{{makeindex f0 f1 ...}}]` takes an index function and at least one branch.\n", .{});
+                return error.WrongNumberOfArguments;
+            }
+            const arity = @import("runtime.zig").functionArity(functions[0]) orelse 1;
+            if (arity != 1 and arity != 2) return error.WrongNumberOfArguments;
+            for (functions) |function| try requireListArity(function, name, arity);
+            try result.append(a, .{ .switch_list = .{ .index = &functions[0], .branches = functions[1..], .arity = arity } });
         } else if (std.mem.eql(u8, name, "Fanout")) {
             const functions = try popArguments(&result, name);
             for (functions) |function| try requireListArity(function, name, 1);
