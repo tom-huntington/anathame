@@ -471,7 +471,7 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             const temporary = if (instruction == .each)
                 try hofs.each(memory, first_argument, instruction.each, null, 0)
             else if (instruction == .flatmap)
-                try hofs.flatmap(memory, first_argument, instruction.flatmap)
+                try hofs.flatmap(memory, first_argument, instruction.flatmap.function, instruction.flatmap.tuple)
             else if (instruction == .each_fill)
                 try hofs.each(memory, first_argument, instruction.each_fill, second_argument, 0)
             else if (instruction == .rows)

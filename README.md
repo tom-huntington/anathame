@@ -86,6 +86,7 @@ which must return a scalar index, then calls the function at that index with the
 
 `Flatmap f` maps `f` over each element like `Each`, then concatenates the results along their leading axis,
 so ragged results are joined too: `Flatmap iota` on `[1 2 3]` is `[0 0 1 0 1 2]`.
+`Flatmap.tuple f` returns a tuple instead: tuple results are spliced in and array results are kept as single items.
 
 No raw loops. `Reduce` is Haskell's foldl1, `Partials` is scanl1.
 Empty arrays for Monoids are supported. The binary monoids `and` `or` short circuit. 

@@ -235,10 +235,21 @@ pub fn each(memory: *ReservedBumpAllocator, x: Value, function: *const @import("
 
 /// Map every element (or tuple item) and concatenate the results along their leading axis;
 /// scalar results count as length-1 vectors, and ragged results are joined too.
-pub fn flatmap(memory: *ReservedBumpAllocator, x: Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
+/// With `as_tuple`, tuple results are spliced and array results kept whole, giving a tuple.
+pub fn flatmap(memory: *ReservedBumpAllocator, x: Value, function: *const @import("../parser.zig").Instruction, as_tuple: bool) anyerror!Value {
     if (functionArity(function.*) != 1) return error.WrongNumberOfArguments;
     const a = memory.allocator();
     const items: Value = if (x.tuple != null) x else .{ .data = x.data, .shape = try a.dupe(usize, &.{x.data.len}) };
+    if (as_tuple) {
+        const count = if (items.tuple) |tuple| tuple.len else items.shape[0];
+        var spliced: std.ArrayList(Value) = .empty;
+        for (0..count) |i| {
+            const item = if (items.tuple) |tuple| tuple[i] else try rowArgument(a, items, i);
+            const result = try evaluateScope(memory, &.{function.*}, item, item);
+            if (result.tuple) |tuple| try spliced.appendSlice(a, tuple) else try spliced.append(a, result);
+        }
+        return .{ .tuple = try spliced.toOwnedSlice(a) };
+    }
     const mapped = try eachItems(memory, items, function, null);
     const results = mapped.tuple orelse {
         // Stacked: merge the frame with the results' leading axis.
