@@ -250,6 +250,14 @@ pub fn unformat(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
     };
 }
 
+/// `unformat` that returns the empty array `[]` when the string does not match.
+pub fn @"unformat.empty"(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
+    return unformatQuiet(a, x, pattern) catch |err| switch (err) {
+        error.UnformatMismatch => .{ .data = &.{}, .shape = try a.dupe(usize, &.{0}) },
+        else => err,
+    };
+}
+
 /// `unformat` without printing a mismatch, for `Match` to try the next format string.
 pub fn unformatQuiet(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
     if (x.tuple != null or pattern.tuple != null) return error.ExpectedArray;

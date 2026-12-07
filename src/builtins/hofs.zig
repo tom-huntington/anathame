@@ -1053,8 +1053,10 @@ const Recurse = struct {
     }
 };
 
+/// The base case declines with null (`NaN`) or an empty array.
 fn isRecurseSentinel(value: Value) bool {
-    return value.tuple == null and value.shape.len == 0 and value.data.len == 1 and std.math.isNan(value.data[0]);
+    if (value.tuple != null) return false;
+    return value.data.len == 0 or (value.shape.len == 0 and value.data.len == 1 and std.math.isNan(value.data[0]));
 }
 
 pub fn recurse(memory: *ReservedBumpAllocator, initial: Value, functions: @FieldType(@import("../parser.zig").Instruction, "recurse")) anyerror!Value {
