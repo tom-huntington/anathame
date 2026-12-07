@@ -27,6 +27,7 @@ pub const lambda_names = [_]struct { ascii: []const u8, unicode: []const u8 }{
     .{ .ascii = "Lambda", .unicode = "Λ" },
     .{ .ascii = "_x", .unicode = "𝕩" },
     .{ .ascii = "_y", .unicode = "𝕪" },
+    .{ .ascii = "_z", .unicode = "𝕫" },
     .{ .ascii = "_f", .unicode = "𝕗" },
     .{ .ascii = "_g", .unicode = "𝕘" },
 };
@@ -66,8 +67,8 @@ fn unicodeName(name: []const u8) ?[]const u8 {
 }
 
 /// Rewrites ASCII combinator names (`|sig`, and prefix `sig(`/`sig{`) to their
-/// Unicode spellings, `lambda`, `Lambda` and the placeholders `_x` `_y` `_f` `_g`
-/// to `λ`, `Λ`, `𝕩` `𝕪` `𝕗` `𝕘`, `inf` to `∞`, the fanout `[{ ... }]` to `⟦ ... ⟧`, and the alternative operators `**` to `∗` and `***` to `⋆`.
+/// Unicode spellings, `lambda`, `Lambda` and the placeholders `_x` `_y` `_z` `_f` `_g`
+/// to `λ`, `Λ`, `𝕩` `𝕪` `𝕫` `𝕗` `𝕘`, `inf` to `∞`, the fanout `[{ ... }]` to `⟦ ... ⟧`, and the alternative operators `**` to `∗` and `***` to `⋆`.
 /// Everything else, including strings, is left untouched. std definitions the
 /// code uses are listed in an `# std imports` comment at the end of the file.
 pub fn format(a: std.mem.Allocator, source: []const u8) ![]u8 {

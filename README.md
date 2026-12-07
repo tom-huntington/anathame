@@ -105,12 +105,15 @@ A dyadic scope with one parameter is curried, `\\ a -> ...`: the body is a monad
 applied to the second argument, and needs no `\` after `->`: `\\ trees -> keep,trees sum`.
 
 `lambda` (formatted `λ`) starts a placeholder lambda that runs to the end of the current scope, like `\`.
-Its placeholders are `_x` (`𝕩`), the first argument, and `_y` (`𝕪`), the second. Its head says what the body is:
+Its placeholders are `_x` (`𝕩`), the first argument, `_y` (`𝕪`), the second, and `_z` (`𝕫`), the third. Its head says what the body is:
 - `lambda` takes a value expression of `_x` and is monadic: `lambda _x+1`.
 - `lambda lambda` takes a value expression of `_x` and `_y` and is dyadic: `lambda lambda _x _y |> couple`.
 - `lambda\` takes a monadic function of `_x` (a primitive, HOF or combinator expression), applied to the second argument: `lambda\ add,_x mul,2`.
 - `\lambda` takes a monadic function of `_y`, applied to the first argument: `combinations = \lambda Tuples.comp,_y less`, so `combinations,3` gives the 3-combinations.
-`lambda\` and `\lambda` are written without a space. Placeholder lambdas do not nest.
+- `lambda\\`, `\lambda\` and `\\lambda` are triadic: each takes a dyadic function of `_x`, `_y` or `_z`, applied to the other two arguments in order.
+  Only monadic and dyadic functions combine, so a triadic function must have its first argument bound with `^` or its last with `,`:
+  with `f = \\lambda sub mul,_z`, `f,10` is `x y -> (x-y)*10` and `f^10` is `y z -> (10-y)*z`.
+`lambda\`, `\lambda`, `lambda\\`, `\lambda\` and `\\lambda` are written without a space. Placeholder lambdas do not nest.
 A `_` after a name or number is a strand separator, so strand placeholders as `_x__y` (formatted `𝕩_𝕪`).
 `arg1 arg2 |> ...`  is call syntax for tacit expressions.
 `:>` provides default arguments to tacit main function `arg1 arg2 :> ...`

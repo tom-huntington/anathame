@@ -58,7 +58,9 @@ pub const Instruction = union(enum) {
     alternative,
     superposition: struct { branches: []const []const Instruction, shape: []const usize, function_alternatives: bool = false },
     combinator: struct { kind: Combinator, yeild: bool = false },
-    scope: struct { macro_definition: ?*const Macro = null, parameters: []const Pattern = &.{}, arity: usize, instructions: []const Instruction, default_arguments: ?[]const Value = null, bind_second: bool = false },
+    scope: struct { macro_definition: ?*const Macro = null, parameters: []const Pattern = &.{}, arity: usize, instructions: []const Instruction, default_arguments: ?[]const Value = null, bind_second: bool = false, triadic_index: usize = 0 },
+    /// A triadic scope with one argument bound: `f^v` binds the first, `f,v` the last.
+    triadic_applied: struct { function: *const Instruction, argument: *const Instruction, leading: bool },
 };
 // Macro bodies are parsed after their function operands have been substituted.
 const Macro = struct {
@@ -237,6 +239,7 @@ fn singleFunction(a: std.mem.Allocator, body: []const Instruction) !?Instruction
 pub fn parseProgram(a: std.mem.Allocator, source: []const u8) !Instruction {
     const instructions = try parse(a, source);
     if (instructions.len != 1) return error.InvalidSyntax;
+    if (isTriadic(instructions[0])) return error.WrongNumberOfArguments;
     if (instructions[0] == .scope) return instructions[0];
     // A lone function such as `keep` or `take,3` needs no scope declaration: its arity is known.
     if (instructions[0] == .literal) return error.InvalidSyntax;
@@ -431,13 +434,17 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             // A dyadic scope with one parameter is curried: its body is a monadic function
             // applied to the second argument, so `\\ a -> f g` needs no `\` after `->`.
             // `lambda\` is `\\ _x ->`; `\lambda` is the same with `_y` and its arguments flipped.
-            const curried = if (placeholder_form) |form| form == .curry_x or form == .curry_y else dyadic and parameters.len == 1;
+            // `lambda\\`, `\lambda\` and `\\lambda` are triadic: their body is a dyadic function of
+            // the other two arguments. They must be partially applied, `f,v` or `f^v`, to be used.
+            const triadic = placeholder_form != null and placeholder_form.?.isTriadic();
+            const curried = if (placeholder_form) |form| form == .curry_x or form == .curry_y or triadic else dyadic and parameters.len == 1;
+            const body_arity: usize = if (triadic) 2 else 1;
             var body = try sequence(a, lexer, end, is_implicit, false, &local_names);
             if (body.len == 0) return error.InvalidSyntax;
             if (curried) {
                 for (body) |instruction| if (instruction == .literal) return error.ExpectedFunction;
-                try validateCombinatorArity(body, 1);
-                body = try a.dupe(Instruction, &.{.{ .scope = .{ .arity = 1, .instructions = body } }});
+                try validateCombinatorArity(body, body_arity);
+                body = try a.dupe(Instruction, &.{.{ .scope = .{ .arity = body_arity, .instructions = body } }});
             }
             // A monadic combinator wraps the whole scope (below), so its scope may take parameters.
             const monadic_combinator = prefix_combinator != null and isMonadicCombinator(prefix_combinator.?);
@@ -461,7 +468,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             // A lambda returning a unary function consumes its remaining argument.
             // Keep the nested scope so its parameters and outer captures stay intact.
             const returns_function = curried;
-            if (returns_function) arity = 2;
+            if (returns_function) arity = body_arity + 1;
             if (parameters.len != 0 and parameters.len != arity and !returns_function) {
                 std.debug.print("Wrong number of arguments in function '{s}': expected {d}, actual {d}.\nArguments (parameter patterns): {s}\nFunction: {s}\n", .{
                     lexer.function_name orelse "<anonymous>",
@@ -472,8 +479,14 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 });
                 return error.WrongNumberOfArguments;
             }
-            try validateCombinatorArity(body, if (returns_function) 1 else arity);
-            const scope: Instruction = .{ .scope = .{ .parameters = parameters, .arity = arity, .instructions = body, .bind_second = placeholder_form == .curry_y } };
+            try validateCombinatorArity(body, if (returns_function) body_arity else arity);
+            const scope: Instruction = .{ .scope = .{
+                .parameters = parameters,
+                .arity = arity,
+                .instructions = body,
+                .bind_second = placeholder_form == .curry_y,
+                .triadic_index = if (triadic) placeholder_form.?.triadicIndex() else 0,
+            } };
             if (monadic_combinator) {
                 // `w\ f` is monadic: its scope declares the arity of f.
                 const kind = prefix_combinator.?;
@@ -491,6 +504,10 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             // `f^v` binds the first argument: x -> f(v, x).
             const previous = if (result.items.len == 0) return error.ExpectedFunction else &result.items[result.items.len - 1];
             if (isValue(previous.*) or previous.* == .combinator or previous.* == .alternative) return error.ExpectedFunction;
+            if (isTriadic(previous.*)) {
+                try bindTriadic(a, lexer, names, previous, true);
+                continue;
+            }
             // `^` arguments fill from the start and `,` arguments from the end:
             // `pad^a,f` is x -> pad(a, x, f), the same as `pad,f^a`.
             const filled_name: ?[]const u8 = if (previous.* == .primitive and (std.mem.eql(u8, previous.primitive, "pad") or std.mem.eql(u8, previous.primitive, "reshape.fill"))) previous.primitive else null;
@@ -530,10 +547,14 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 previous.scope.macro_definition = specialized;
                 continue;
             }
+            if (isTriadic(previous.*)) {
+                try bindTriadic(a, lexer, names, previous, false);
+                continue;
+            }
             const selected_component = if (previous.* == .component) previous.component else null;
             if (selected_component) |c| previous.* = c.function.*;
             const name = if (previous.* == .primitive) previous.primitive else "";
-            if (previous.* != .primitive and previous.* != .scope and previous.* != .pad and previous.* != .reshape_fill) return error.ExpectedFunction;
+            if (previous.* != .primitive and previous.* != .scope and previous.* != .pad and previous.* != .reshape_fill and previous.* != .triadic_applied) return error.ExpectedFunction;
             if (previous.* == .scope and previous.scope.arity != 2) return error.WrongNumberOfArguments;
             const is_pad = std.mem.eql(u8, name, "pad");
             const is_reshape_fill = std.mem.eql(u8, name, "reshape.fill");
@@ -638,6 +659,14 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 }
             } else {
                 if (definition_dot != null) return error.InvalidComponent;
+                if (isTriadic(function)) {
+                    var look = lexer.*;
+                    const next = try look.next();
+                    if (next == null or !(std.mem.eql(u8, next.?, ",") or std.mem.eql(u8, next.?, "^"))) {
+                        std.debug.print("'{s}' is triadic: bind one of its arguments to use it, the first with `{s}^v` or the last with `{s},v`.\n", .{ token, token, token });
+                        return error.WrongNumberOfArguments;
+                    }
+                }
                 try result.append(a, function);
             }
             continue;
@@ -1724,18 +1753,69 @@ const PlaceholderForm = enum {
     curry_x,
     /// `\lambda ...`: a monadic function of `_y`, applied to the first argument.
     curry_y,
+    /// `lambda\\ ...`: a dyadic function of `_x`, applied to the second and third arguments.
+    triadic_x,
+    /// `\lambda\ ...`: a dyadic function of `_y`, applied to the first and third arguments.
+    triadic_y,
+    /// `\\lambda ...`: a dyadic function of `_z`, applied to the first and second arguments.
+    triadic_z,
+
+    fn isTriadic(form: PlaceholderForm) bool {
+        return form == .triadic_x or form == .triadic_y or form == .triadic_z;
+    }
+
+    /// The placeholders the form binds.
+    fn placeholders(form: PlaceholderForm) []const []const u8 {
+        return switch (form) {
+            .value_x, .curry_x, .triadic_x => &.{"_x"},
+            .value_xy => &.{ "_x", "_y" },
+            .curry_y, .triadic_y => &.{"_y"},
+            .triadic_z => &.{"_z"},
+        };
+    }
+
+    /// The argument a triadic form binds its placeholder to.
+    fn triadicIndex(form: PlaceholderForm) usize {
+        return switch (form) {
+            .triadic_y => 1,
+            .triadic_z => 2,
+            else => 0,
+        };
+    }
 };
 
+fn isTriadic(instruction: Instruction) bool {
+    return instruction == .scope and instruction.scope.arity == 3;
+}
+
+// Bind the first (`f^v`) or last (`f,v`) argument of the triadic function at `previous`,
+// leaving a dyadic function.
+fn bindTriadic(a: std.mem.Allocator, lexer: *Lexer, names: *const std.StringHashMapUnmanaged(Instruction), previous: *Instruction, leading: bool) !void {
+    const token = (try lexer.next()) orelse return error.ExpectedLiteral;
+    const argument = try a.create(Instruction);
+    argument.* = (try valueExpression(a, lexer, token, names, 0)) orelse return error.ExpectedLiteral;
+    const function = try a.create(Instruction);
+    function.* = previous.*;
+    previous.* = .{ .triadic_applied = .{ .function = function, .argument = argument, .leading = leading } };
+}
+
 // Recognize the head of a placeholder lambda at `token` and consume the rest of it.
-// `lambda\` and `\lambda` are written without a space.
+// `lambda\`, `\lambda`, `lambda\\`, `\lambda\` and `\\lambda` are written without a space.
 fn placeholderLambdaForm(lexer: *Lexer, token: []const u8) !?PlaceholderForm {
-    if (!std.mem.eql(u8, token, "\\") and !isKeyword(token, "lambda")) return null;
+    const backslashes = std.mem.eql(u8, token, "\\") or std.mem.eql(u8, token, "\\\\");
+    if (!backslashes and !isKeyword(token, "lambda")) return null;
     var look = lexer.*;
     const next = (try look.next()) orelse return if (isKeyword(token, "lambda")) .value_x else null;
     const adjacent = look.offset - next.len == lexer.offset;
-    if (std.mem.eql(u8, token, "\\")) {
+    if (backslashes) {
         if (!adjacent or !isKeyword(next, "lambda")) return null;
         lexer.* = look;
+        if (token.len == 2) return .triadic_z;
+        var after = look;
+        if (try after.next()) |closing| if (after.offset - closing.len == look.offset and std.mem.eql(u8, closing, "\\")) {
+            lexer.* = after;
+            return .triadic_y;
+        };
         return .curry_y;
     }
     if (!isKeyword(token, "lambda")) return null;
@@ -1746,6 +1826,10 @@ fn placeholderLambdaForm(lexer: *Lexer, token: []const u8) !?PlaceholderForm {
     if (adjacent and std.mem.eql(u8, next, "\\")) {
         lexer.* = look;
         return .curry_x;
+    }
+    if (adjacent and std.mem.eql(u8, next, "\\\\")) {
+        lexer.* = look;
+        return .triadic_x;
     }
     return .value_x;
 }
@@ -1765,21 +1849,16 @@ fn placeholderParameters(a: std.mem.Allocator, form: PlaceholderForm, lexer: Lex
             std.debug.print("Placeholder lambdas cannot be nested: use `->` for the inner lambda.\n", .{});
             return error.NestedLambda;
         }
-        const unbound: ?[]const u8 = switch (form) {
-            .value_x, .curry_x => "_y",
-            .curry_y => "_x",
-            .value_xy => null,
-        };
-        if (unbound != null and isKeyword(token, unbound.?)) {
-            std.debug.print("`{s}` is not bound here: `lambda` and `lambda\\` use `_x`, `\\lambda` uses `_y`, and `lambda lambda` uses both.\n", .{token});
+        const placeholder = isKeyword(token, "_x") or isKeyword(token, "_y") or isKeyword(token, "_z");
+        const bound = for (form.placeholders()) |name| {
+            if (isKeyword(token, name)) break true;
+        } else false;
+        if (placeholder and !bound) {
+            std.debug.print("`{s}` is not bound here: `lambda` and `lambda\\` use `_x`, `\\lambda` uses `_y`, `lambda lambda` uses both,\n`lambda\\\\` uses `_x`, `\\lambda\\` uses `_y` and `\\\\lambda` uses `_z`.\n", .{token});
             return error.InvalidSyntax;
         }
     }
-    const placeholders: []const []const u8 = switch (form) {
-        .value_x, .curry_x => &.{"_x"},
-        .value_xy => &.{ "_x", "_y" },
-        .curry_y => &.{"_y"},
-    };
+    const placeholders = form.placeholders();
     const parameters = try a.alloc(Pattern, placeholders.len);
     for (placeholders, parameters) |placeholder, *parameter| {
         parameter.* = .{ .name = placeholder };

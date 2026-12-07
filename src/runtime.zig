@@ -235,7 +235,7 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
         const second_argument = if (first_function or retain_y) y else if (reverse_arguments) result else if (retain_x) x else result;
         reverse_arguments = false;
         retain_y = false;
-        if (instruction == .aggregate or instruction == .literal or instruction == .variable or instruction == .expression or instruction == .dynamic_applied) {
+        if (instruction == .aggregate or instruction == .literal or instruction == .variable or instruction == .expression or instruction == .dynamic_applied or instruction == .triadic_applied) {
             const temporary = switch (instruction) {
                 .aggregate => |aggregate| blk: {
                     const a = memory.allocator();
@@ -264,6 +264,11 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
                 .dynamic_applied => |application| blk: {
                     const arg = try evaluateScope(memory, &.{application.argument.*}, first_argument, second_argument);
                     break :blk try evaluateScope(memory, &.{application.function.*}, first_argument, arg);
+                },
+                .triadic_applied => |application| blk: {
+                    const arg = try evaluateScope(memory, &.{application.argument.*}, first_argument, second_argument);
+                    const arguments: [3]Value = if (application.leading) .{ arg, first_argument, second_argument } else .{ first_argument, second_argument, arg };
+                    break :blk try callTriadic(memory, application.function.scope, arguments);
                 },
                 else => unreachable,
             };
@@ -573,7 +578,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .tuples => 2,
         .scope => |scope| scope.arity,
         .repeat => |r| if (r.second != null or r.count == null) 2 else 1,
-        .split, .partition, .table, .flip, .focus, .map_accum, .switch_fn, .scan, .fold => 2,
+        .split, .partition, .table, .flip, .focus, .triadic_applied, .map_accum, .switch_fn, .scan, .fold => 2,
         .recurse, .find, .map_fold, .map_scan, .partials, .reduce, .unc, .unj, .uny, .join, .sort_with, .each, .flatmap, .fanout, .match => 1,
         .switch_list => |s| s.arity,
         .rows => |function| functionArity(function.*),
@@ -596,10 +601,28 @@ pub fn writeValueAlloc(a: std.mem.Allocator, w: *std.Io.Writer, value: Value) (s
 // Scope bindings and pattern views precede the body's checkpoint. Nested calls
 // use their own table so resizing cannot leave a parent pointing into a dead frame.
 fn callScope(memory: *ReservedBumpAllocator, scope: @FieldType(@import("parser.zig").Instruction, "scope"), first: Value, second: Value) anyerror!Value {
+    if (scope.arity == 3) return error.WrongNumberOfArguments;
     if (scope.parameters.len == 0) return evaluateScope(memory, scope.instructions, first, second);
     // `\lambda` binds its parameter to the second argument and applies its body to the first.
     const x = if (scope.bind_second) second else first;
     const y = if (scope.bind_second) first else second;
+    return callWithParameters(memory, scope, &.{ x, y }, if (scope.parameters.len < scope.arity) y else x, y);
+}
+
+// `lambda\\`, `\lambda\` and `\\lambda` bind their placeholder to one of three arguments and
+// apply their dyadic body to the other two, in order.
+fn callTriadic(memory: *ReservedBumpAllocator, scope: @FieldType(@import("parser.zig").Instruction, "scope"), arguments: [3]Value) anyerror!Value {
+    var rest: [2]Value = undefined;
+    var count: usize = 0;
+    for (arguments, 0..) |argument, i| if (i != scope.triadic_index) {
+        rest[count] = argument;
+        count += 1;
+    };
+    return callWithParameters(memory, scope, &.{arguments[scope.triadic_index]}, rest[0], rest[1]);
+}
+
+// Bind the scope's parameters to `values` in a fresh binding table, then run its body on `first` and `second`.
+fn callWithParameters(memory: *ReservedBumpAllocator, scope: @FieldType(@import("parser.zig").Instruction, "scope"), values: []const Value, first: Value, second: Value) anyerror!Value {
     const checkpoint = memory.checkpoint();
     const previous = memory.bindings;
     memory.bindings = .empty;
@@ -608,8 +631,8 @@ fn callScope(memory: *ReservedBumpAllocator, scope: @FieldType(@import("parser.z
     const a = memory.allocator();
     var entries = previous.iterator();
     while (entries.next()) |entry| try memory.bindings.put(a, entry.key_ptr.*, entry.value_ptr.*);
-    for (scope.parameters, 0..) |parameter, i| try bindPattern(memory, a, parameter, if (i == 0) x else y);
-    const result = try evaluateScope(memory, scope.instructions, if (scope.parameters.len < scope.arity) y else x, y);
+    for (scope.parameters, values[0..scope.parameters.len]) |parameter, value| try bindPattern(memory, a, parameter, value);
+    const result = try evaluateScope(memory, scope.instructions, first, second);
     return @import("memory.zig").ReturnImpl(memory, checkpoint, result);
 }
 
