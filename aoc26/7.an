@@ -1,7 +1,7 @@
 
 fetchline = δ{ Debug.str format,"\n_ (.*)"  Flip regex.first }
 
-basecase =\\ fetchline unformat,"is at _,_" 
+basecase =\\ fetchline unformat.empty,"is at _,_" 
 
 children =\\ fetchline Match ⟦
 "is _,_ from _" take,-1
@@ -13,7 +13,7 @@ combine =\\λ fetchline,𝕫 |𝒹 Switch ⟦ {kestrel length dec}
 { add half } # child length 2
 ⟧
 
-λ "SHOVEL" |> Recurse ⟦ basecase,𝕩 children,𝕩 combine,𝕩 ⟧
+λ "SHOVEL" |> Recurse ⟦ Print,"sasa" basecase,𝕩 children,𝕩 combine,𝕩 ⟧
 
 # std imports
 # dec = sub,1
