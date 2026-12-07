@@ -94,6 +94,8 @@ One cannot do without `Mapaccum`, signature `(a -> b -> (a,c)) -> a -> [b] -> [c
 Building `a -> b -> (a,c)` tacitly is sometimes difficult so we have `~>` "coroutines"
 which can be inserted into a tacit expression computing `a -> b -> c` to yeild an intermediate result.
 `Recurse [{base children combine}]` a triadic HOF for structured recursion https://www.uiua.org/docs/recur.
+Results are memoized by key. Keys are arrays of the initial value's rank, but may differ in shape (e.g. strings of different lengths);
+`children` returns one key, or an array whose rows are keys. Every result must have the same shape, fixed by the first one computed.
 
 Partial application is comma `add,1` and binds to the trailing parameters.
 Caret `sub^1` binds to the leading parameters: `\ sub^1` on `3` returns `-2`.

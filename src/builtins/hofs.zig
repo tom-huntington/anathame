@@ -960,95 +960,96 @@ pub fn find(memory: *ReservedBumpAllocator, x: Value, predicate: *const @import(
     return .{ .data = data, .shape = shape };
 }
 
-/// A dense memo table, with a separate state array to support empty components
-/// and detect dependency cycles without reserving a numeric result value.
-const RecurseMap = std.HashMapUnmanaged([]const usize, usize, struct {
-    pub fn hash(_: @This(), key: []const usize) u64 {
-        return std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(key));
+/// A memo key: any array of the root's rank. Data is compared bitwise, with
+/// `-0` normalized to `0`, so every number (even `NaN`) is a usable key.
+const RecurseKey = struct { shape: []const usize, data: []const f64 };
+
+const RecurseEntry = struct {
+    /// Set while the node is being computed, to detect dependency cycles.
+    pending: bool = true,
+    value: []const f64 = &.{},
+};
+
+const RecurseMap = std.HashMapUnmanaged(RecurseKey, *RecurseEntry, struct {
+    pub fn hash(_: @This(), key: RecurseKey) u64 {
+        var hasher = std.hash.Wyhash.init(0);
+        hasher.update(std.mem.sliceAsBytes(key.shape));
+        hasher.update(std.mem.sliceAsBytes(key.data));
+        return hasher.final();
     }
 
-    pub fn eql(_: @This(), lhs: []const usize, rhs: []const usize) bool {
-        return std.mem.eql(usize, lhs, rhs);
+    pub fn eql(_: @This(), lhs: RecurseKey, rhs: RecurseKey) bool {
+        return std.mem.eql(usize, lhs.shape, rhs.shape) and
+            std.mem.eql(u8, std.mem.sliceAsBytes(lhs.data), std.mem.sliceAsBytes(rhs.data));
     }
 }, std.hash_map.default_max_load_percentage);
 
 const Recurse = struct {
     memory: *ReservedBumpAllocator,
+    /// Owns the memo table. It is separate from `memory`, whose frames are
+    /// restored as the recursion unwinds, so the table can grow at any depth.
+    cache: std.mem.Allocator,
     functions: @FieldType(@import("../parser.zig").Instruction, "recurse"),
-    dimensions: usize,
-    component: []const usize,
-    width: usize,
-    table: []f64,
-    state: []u8,
-    keys: []usize,
-    map: RecurseMap,
+    rank: usize,
+    /// The shape of every result, fixed by the first result computed.
+    component: ?[]const usize = null,
+    map: RecurseMap = .empty,
 
-    fn store(self: *Recurse, index: usize, value: Value) !Value {
-        if (value.tuple != null) return error.ExpectedArray;
-        if (!std.mem.eql(usize, self.component, value.shape) or value.data.len != self.width) return error.RecurseResultShapeMismatch;
-        for (value.data) |number| if (std.math.isNan(number)) return error.RecurseSentinelResult;
-        const destination = self.table[index * self.width ..][0..self.width];
-        @memcpy(destination, value.data);
-        self.state[index] = 2;
-        return .{ .data = destination, .shape = self.component };
+    fn check(self: *Recurse, result: Value) !void {
+        if (result.tuple != null) return error.ExpectedArray;
+        for (result.data) |number| if (std.math.isNan(number)) return error.RecurseSentinelResult;
+        if (self.component) |component| {
+            if (!std.mem.eql(usize, result.shape, component)) return error.RecurseResultShapeMismatch;
+        } else self.component = try self.cache.dupe(usize, result.shape);
     }
 
-    fn visit(self: *Recurse, node: Value, root: bool) anyerror!Value {
-        if (node.tuple != null or node.shape.len > 1 or node.data.len != self.dimensions) return error.InvalidRecurseIndex;
+    fn visit(self: *Recurse, node: Value) anyerror!Value {
+        if (node.tuple != null or node.shape.len != self.rank) return error.InvalidRecurseIndex;
         const checkpoint = self.memory.checkpoint();
-        const coordinates = try self.memory.allocator().alloc(usize, self.dimensions);
-        for (node.data, coordinates) |number, *destination| {
-            if (!std.math.isFinite(number) or number < 0 or @trunc(number) != number or number >= @as(f64, @floatFromInt(std.math.maxInt(usize)))) return error.InvalidRecurseIndex;
-            const coordinate: usize = @intFromFloat(number);
-            destination.* = coordinate;
+        const a = self.memory.allocator();
+        const normalized = try a.alloc(f64, node.data.len);
+        for (node.data, normalized) |number, *destination| destination.* = number + 0.0;
+        const slot = try self.map.getOrPut(self.cache, .{ .shape = node.shape, .data = normalized });
+        if (slot.found_existing) {
+            const entry = slot.value_ptr.*;
+            if (entry.pending) return error.RecurseCycle;
+            self.memory.restore(checkpoint);
+            return .{ .data = entry.value, .shape = self.component.? };
         }
-        var index: usize = 0;
-        if (!root) {
-            if (self.map.get(coordinates)) |cached_index| {
-                index = cached_index;
-            } else {
-                index = self.map.count();
-                if (index == self.state.len) return error.RecurseCacheCapacityExceeded;
-                const key = self.keys[index * self.dimensions ..][0..self.dimensions];
-                @memcpy(key, coordinates);
-                // All storage predates the recursive checkpoints. Never grow here.
-                self.map.putAssumeCapacityNoClobber(key, index);
-                self.state[index] = 0;
-            }
-            if (self.state[index] == 2) {
-                self.memory.restore(checkpoint);
-                return .{ .data = self.table[index * self.width ..][0..self.width], .shape = self.component };
-            }
-            if (self.state[index] == 1) return error.RecurseCycle;
-            self.state[index] = 1;
-        }
+        // The key must outlive this frame.
+        slot.key_ptr.* = .{ .shape = try self.cache.dupe(usize, node.shape), .data = try self.cache.dupe(f64, normalized) };
+        const entry = try self.cache.create(RecurseEntry);
+        entry.* = .{};
+        slot.value_ptr.* = entry;
+
         const base = try evaluateScope(self.memory, &.{self.functions.base.*}, node, node);
         var result = base;
         if (isRecurseSentinel(base)) {
             const children = try evaluateScope(self.memory, &.{self.functions.children.*}, node, node);
+            // Children are a single key, or the rows of an array of keys.
             if (children.tuple != null) return error.ExpectedArray;
-            const scalar = children.shape.len == 0;
-            const count = if (scalar) 1 else children.shape[0];
-            const a = self.memory.allocator();
-            const values = try a.alloc(f64, try std.math.mul(usize, count, self.width));
+            const single = children.shape.len == self.rank;
+            if (!single and children.shape.len != self.rank + 1) return error.InvalidRecurseIndex;
+            const count = if (single) 1 else children.shape[0];
+            var values: []f64 = &.{};
             for (0..count) |i| {
-                const child = if (scalar) children else try rowArgument(a, children, i);
-                const value = try self.visit(child, false);
-                @memcpy(values[i * self.width ..][0..self.width], value.data);
+                const child = if (single) children else try rowArgument(a, children, i);
+                const value = (try self.visit(child)).data;
+                if (i == 0) values = try a.alloc(f64, try std.math.mul(usize, count, value.len));
+                @memcpy(values[i * value.len ..][0..value.len], value);
             }
-            const resolved: Value = .{ .data = values, .shape = if (scalar) self.component else try std.mem.concat(a, usize, &.{ &.{count}, self.component }) };
+            const component = self.component orelse return error.RecurseUnknownShape;
+            const resolved: Value = .{ .data = values, .shape = if (single) component else try std.mem.concat(a, usize, &.{ &.{count}, component }) };
             result = if (functionArity(self.functions.combine.*) == 2)
                 try evaluateScope(self.memory, &.{self.functions.combine.*}, if (self.functions.child_indices) children else node, resolved)
             else
                 try evaluateScope(self.memory, &.{self.functions.combine.*}, resolved, resolved);
         }
-        if (result.tuple != null) return error.ExpectedArray;
-        for (result.data) |number| if (std.math.isNan(number)) return error.RecurseSentinelResult;
-        if (!std.mem.eql(usize, result.shape, self.component)) return error.RecurseResultShapeMismatch;
-        if (root) return @import("../memory.zig").ReturnImpl(self.memory, checkpoint, result);
-        const cached = try self.store(index, result);
+        try self.check(result);
+        entry.value = try self.cache.dupe(f64, result.data);
+        entry.pending = false;
         self.memory.restore(checkpoint);
-        return cached;
+        return .{ .data = entry.value, .shape = self.component.? };
     }
 };
 
@@ -1057,48 +1058,14 @@ fn isRecurseSentinel(value: Value) bool {
 }
 
 pub fn recurse(memory: *ReservedBumpAllocator, initial: Value, functions: @FieldType(@import("../parser.zig").Instruction, "recurse")) anyerror!Value {
-    if (initial.tuple != null or initial.shape.len > 1) return error.InvalidRecurseIndex;
+    if (initial.tuple != null) return error.InvalidRecurseIndex;
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
     const checkpoint = memory.checkpoint();
     errdefer memory.restore(checkpoint);
-    const a = memory.allocator();
-    var count: usize = 1;
-    for (initial.data) |number| {
-        if (!std.math.isFinite(number) or number < 0 or @trunc(number) != number or number >= @as(f64, @floatFromInt(std.math.maxInt(usize)))) return error.InvalidRecurseIndex;
-        // Coordinates size the cache, but do not constrain child indices.
-        count *|= @max(1, @as(usize, @intFromFloat(number)));
-    }
-    const zeros = try a.alloc(f64, initial.data.len);
-    @memset(zeros, 0);
-    const origin: Value = .{ .data = zeros, .shape = initial.shape };
-    const base = try evaluateScope(memory, &.{functions.base.*}, origin, origin);
-    if (base.tuple != null) return error.ExpectedArray;
-    for (base.data) |number| if (std.math.isNan(number)) return error.RecurseOriginNotBaseCase;
-    // Bound the cache by 1 GiB, including owned keys/results and buckets.
-    // Four buckets per entry conservatively covers load factor, power-of-two
-    // rounding, metadata, and the map allocation header/alignment.
-    const budget = 1024 * 1024 * 1024;
-    const bytes_per_entry = try std.math.add(usize, try std.math.add(usize, try std.math.mul(usize, initial.data.len, @sizeOf(usize)), try std.math.mul(usize, base.data.len, @sizeOf(f64))), 1 + 4 * (@sizeOf([]const usize) + @sizeOf(usize) + 1) + 64);
-    const capacity = @min(count, budget / bytes_per_entry);
-    var map: RecurseMap = .empty;
-    try map.ensureTotalCapacity(a, @intCast(capacity));
-    var cache: Recurse = .{
-        .memory = memory,
-        .functions = functions,
-        .dimensions = initial.data.len,
-        .component = base.shape,
-        .width = base.data.len,
-        .table = try a.alloc(f64, try std.math.mul(usize, capacity, base.data.len)),
-        .state = try a.alloc(u8, capacity),
-        .keys = try a.alloc(usize, try std.math.mul(usize, capacity, initial.data.len)),
-        .map = map,
-    };
-    @memset(cache.state, 0);
-    if (capacity == 0) return error.RecurseCacheCapacityExceeded;
-    const key = cache.keys[0..initial.data.len];
-    @memset(key, 0);
-    cache.map.putAssumeCapacityNoClobber(key, 0);
-    _ = try cache.store(0, base);
-    const result = try cache.visit(initial, true);
+    var state: Recurse = .{ .memory = memory, .cache = arena.allocator(), .functions = functions, .rank = initial.shape.len };
+    const result = try state.visit(initial);
+    // The result lives in the arena: copy it into the caller's frame.
     return @import("../memory.zig").ReturnImpl(memory, checkpoint, result);
 }
 
