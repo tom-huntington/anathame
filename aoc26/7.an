@@ -8,9 +8,9 @@ children =\\ fetchline Match ⟦
 "is between _ and _" id
 ⟧
 
-combine =\\λ fetchline,𝕫 |𝒹 Switch ⟦ {kestrel length dec} 
-{ unformat,"is _,_ from " |𝒹 add  } # child length 1
-{ add half } # child length 2
+combine =\\λ fetchline,𝕫 |δ Switch ⟦ {kite length dec} 
+{ unformat,"is _,_ from " |sigma add  } # child length 1
+{ kite Unc add half } # child length 2
 ⟧
 
 λ "SHOVEL" |> Recurse ⟦ Print,"sasa" basecase,𝕩 children,𝕩 combine,𝕩 ⟧
