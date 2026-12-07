@@ -73,7 +73,9 @@ fn codepoints(a: std.mem.Allocator, bytes: []const u8) !Value {
     errdefer data.deinit(a);
     var iterator = (try std.unicode.Utf8View.init(bytes)).iterator();
     while (iterator.nextCodepoint()) |cp| try data.append(a, @floatFromInt(cp));
-    return .{ .data = try data.toOwnedSlice(a), .shape = try a.dupe(usize, &.{data.items.len}) };
+    // Take the length before toOwnedSlice empties the list.
+    const shape = try a.dupe(usize, &.{data.items.len});
+    return .{ .data = try data.toOwnedSlice(a), .shape = shape };
 }
 
 /// The first match as a string, its capture group when there is one, or a tuple of its capture groups.
