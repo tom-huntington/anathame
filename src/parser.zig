@@ -1487,7 +1487,13 @@ fn foldValue(a: std.mem.Allocator, value: Instruction) anyerror!Instruction {
         } else true,
         else => false,
     };
-    return if (constant) .{ .literal = try @import("runtime.zig").evaluateConstant(a, .{ .scope = .{ .arity = 1, .instructions = try a.dupe(Instruction, &.{value}), .default_arguments = try a.dupe(Value, &.{.{ .data = &.{0} }}) } }) } else value;
+    if (!constant) return value;
+    // Literal arguments are not enough: the body may capture a variable, as in `lambda "s" |> f,_x`.
+    const folded = @import("runtime.zig").evaluateConstant(a, .{ .scope = .{ .arity = 1, .instructions = try a.dupe(Instruction, &.{value}), .default_arguments = try a.dupe(Value, &.{.{ .data = &.{0} }}) } }) catch |err| switch (err) {
+        error.UnboundVariable => return value,
+        else => return err,
+    };
+    return .{ .literal = folded };
 }
 
 fn valueExpression(a: std.mem.Allocator, lexer: *Lexer, token: []const u8, names: *const std.StringHashMapUnmanaged(Instruction), minimum: u8) anyerror!?Instruction {
