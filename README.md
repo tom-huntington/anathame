@@ -84,6 +84,8 @@ with the first format string that matches and applies that string's function to 
 which must return a scalar index, then calls the function at that index with the same arguments:
 `Switch [{less add sub}]` on `5` and `3` is `8`. `Switchuiua yes no` is the uiua-style switch, selecting by a boolean `y`, per row.
 
+`Each f` with a dyadic `f` maps over the elements of `x`, passing the whole `y` to every call: `Each add` on `[1 2 3]` and `10` is `[11 12 13]`.
+
 `Flatmap f` maps `f` over each element like `Each`, then concatenates the results along their leading axis,
 so ragged results are joined too: `Flatmap iota` on `[1 2 3]` is `[0 0 1 0 1 2]`.
 `Flatmap.tuple f` returns a tuple instead: tuple results are spliced in, and every item is given the same (lowest) rank,

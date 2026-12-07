@@ -467,13 +467,15 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             retain_x = false;
             continue;
         }
-        if (instruction == .scan or instruction == .partials or instruction == .rows or instruction == .table or instruction == .each or instruction == .each_fill or instruction == .flatmap) {
+        if (instruction == .scan or instruction == .partials or instruction == .rows or instruction == .table or instruction == .each or instruction == .each_fill or instruction == .each_dyadic or instruction == .flatmap) {
             const temporary = if (instruction == .each)
-                try hofs.each(memory, first_argument, instruction.each, null, 0)
+                try hofs.each(memory, first_argument, null, instruction.each, null, 0)
             else if (instruction == .flatmap)
                 try hofs.flatmap(memory, first_argument, instruction.flatmap.function, instruction.flatmap.tuple)
             else if (instruction == .each_fill)
-                try hofs.each(memory, first_argument, instruction.each_fill, second_argument, 0)
+                try hofs.each(memory, first_argument, null, instruction.each_fill, second_argument, 0)
+            else if (instruction == .each_dyadic)
+                try hofs.each(memory, first_argument, second_argument, instruction.each_dyadic, null, 0)
             else if (instruction == .rows)
                 try hofs.rows(memory, first_argument, second_argument, instruction.rows)
             else if (instruction == .table)
@@ -582,7 +584,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
     return switch (instruction) {
         .component => |c| functionArity(c.function.*),
         .primitive => |name| @import("primitives.zig").arity(name),
-        .pad, .reshape_fill, .each_fill => 2,
+        .pad, .reshape_fill, .each_fill, .each_dyadic => 2,
         .partial, .applied, .dynamic_applied => 1,
         .debug, .debugshape, .debugstr => |f| functionArity(f.*),
         .print => |p| functionArity(p.function.*),
@@ -831,7 +833,8 @@ fn componentOperation(memory: *ReservedBumpAllocator, c: @FieldType(@import("par
         return @import("builtins/axis_polymorphic.zig").allEqualComponents(memory.allocator(), x, dimensions);
     if (c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "unkeep"))
         return @import("builtins/axis_polymorphic.zig").unkeepComponents(memory.allocator(), x, dimensions);
-    if (c.function.* == .each) return hofs.each(memory, x, c.function.each, null, dimensions);
+    if (c.function.* == .each) return hofs.each(memory, x, null, c.function.each, null, dimensions);
+    if (c.function.* == .each_dyadic) return hofs.each(memory, x, y, c.function.each_dyadic, null, dimensions);
     if (c.function.* == .find) return hofs.find(memory, x, c.function.find, dimensions);
     if (c.function.* == .tuples) return hofs.tuples(memory, x, y, c.function.tuples, dimensions);
     if (c.function.* == .map_scan or c.function.* == .map_fold) return hofs.mapScan(memory, x, c.function.*, dimensions);

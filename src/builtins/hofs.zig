@@ -216,9 +216,10 @@ pub fn switchList(memory: *ReservedBumpAllocator, x: Value, y: Value, s: @FieldT
 
 /// Map tuple elements or trailing array components and stack the results;
 /// non-rectangular results are returned as a tuple, nested along the frame.
-pub fn each(memory: *ReservedBumpAllocator, x: Value, function: *const @import("../parser.zig").Instruction, fill: ?Value, dimensions: usize) anyerror!Value {
-    if (functionArity(function.*) != 1) return error.WrongNumberOfArguments;
-    if (x.tuple != null) return eachItems(memory, x, function, fill);
+/// With `y`, the function is dyadic and every call receives the whole `y` as its second argument.
+pub fn each(memory: *ReservedBumpAllocator, x: Value, y: ?Value, function: *const @import("../parser.zig").Instruction, fill: ?Value, dimensions: usize) anyerror!Value {
+    if (functionArity(function.*) != @as(usize, if (y == null) 1 else 2)) return error.WrongNumberOfArguments;
+    if (x.tuple != null) return eachItems(memory, x, y, function, fill);
 
     const a = memory.allocator();
     const split = x.shape.len - dimensions;
@@ -228,7 +229,7 @@ pub fn each(memory: *ReservedBumpAllocator, x: Value, function: *const @import("
 
     // Flatten the frame so each component is a contiguous row.
     const shape = try std.mem.concat(a, usize, &.{ &.{count}, x.shape[split..] });
-    const stacked = try eachItems(memory, .{ .data = x.data, .shape = shape }, function, fill);
+    const stacked = try eachItems(memory, .{ .data = x.data, .shape = shape }, y, function, fill);
     if (stacked.tuple) |results| return nestTuple(a, results, frame);
     return .{ .data = stacked.data, .shape = try std.mem.concat(a, usize, &.{ frame, stacked.shape[1..] }) };
 }
@@ -269,7 +270,7 @@ pub fn flatmap(memory: *ReservedBumpAllocator, x: Value, function: *const @impor
         }
         return .{ .tuple = try cells.toOwnedSlice(a) };
     }
-    const mapped = try eachItems(memory, items, function, null);
+    const mapped = try eachItems(memory, items, null, function, null);
     const results = mapped.tuple orelse {
         // Stacked: merge the frame with the results' leading axis.
         if (mapped.shape.len <= 2) return .{ .data = mapped.data, .shape = try a.dupe(usize, &.{mapped.data.len}) };
@@ -290,7 +291,7 @@ pub fn flatmap(memory: *ReservedBumpAllocator, x: Value, function: *const @impor
     return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{length}, cell orelse &.{} }) };
 }
 
-fn eachItems(memory: *ReservedBumpAllocator, items: Value, function: *const @import("../parser.zig").Instruction, fill: ?Value) anyerror!Value {
+fn eachItems(memory: *ReservedBumpAllocator, items: Value, y: ?Value, function: *const @import("../parser.zig").Instruction, fill: ?Value) anyerror!Value {
     const a = memory.allocator();
     const count = if (items.tuple) |tuple| tuple.len else items.shape[0];
     // Probe an empty array frame with one zero-filled component to learn the result shape.
@@ -301,7 +302,7 @@ fn eachItems(memory: *ReservedBumpAllocator, items: Value, function: *const @imp
         var shape: []usize = &.{};
         for (results, 0..) |*result, i| {
             const item = if (items.tuple) |tuple| tuple[i] else try rowArgument(a, items, i);
-            result.* = try evaluateScope(memory, &.{function.*}, item, item);
+            result.* = try evaluateScope(memory, &.{function.*}, item, y orelse item);
             if (result.tuple != null) return error.ExpectedArray;
             // Align trailing axes, promoting lower-rank results with leading ones.
             if (result.shape.len > shape.len) {
@@ -340,7 +341,7 @@ fn eachItems(memory: *ReservedBumpAllocator, items: Value, function: *const @imp
     var data: std.ArrayList(f64) = .empty;
     for (results, 0..) |*result, i| {
         const item = if (items.tuple) |tuple| tuple[i] else try rowArgument(a, items, i);
-        result.* = try evaluateScope(memory, &.{function.*}, item, item);
+        result.* = try evaluateScope(memory, &.{function.*}, item, y orelse item);
         if (result.tuple != null or (i > 0 and !std.mem.eql(usize, results[0].shape, result.shape))) rectangular = false;
         if (rectangular and i < count) try data.appendSlice(a, result.data);
     }
