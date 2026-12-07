@@ -1026,14 +1026,14 @@ const Recurse = struct {
         var result = base;
         if (isRecurseSentinel(base)) {
             const children = try evaluateScope(self.memory, &.{self.functions.children.*}, node, node);
-            // Children are a single key, or the rows of an array of keys.
-            if (children.tuple != null) return error.ExpectedArray;
-            const single = children.shape.len == self.rank;
-            if (!single and children.shape.len != self.rank + 1) return error.InvalidRecurseIndex;
-            const count = if (single) 1 else children.shape[0];
+            // Children are a single key, the rows of an array of keys, or the
+            // items of a tuple of keys, which may differ in shape.
+            const single = children.tuple == null and children.shape.len == self.rank;
+            if (children.tuple == null and !single and children.shape.len != self.rank + 1) return error.InvalidRecurseIndex;
+            const count = if (children.tuple) |items| items.len else if (single) 1 else children.shape[0];
             var values: []f64 = &.{};
             for (0..count) |i| {
-                const child = if (single) children else try rowArgument(a, children, i);
+                const child = if (children.tuple) |items| items[i] else if (single) children else try rowArgument(a, children, i);
                 const value = (try self.visit(child)).data;
                 if (i == 0) values = try a.alloc(f64, try std.math.mul(usize, count, value.len));
                 @memcpy(values[i * value.len ..][0..value.len], value);
