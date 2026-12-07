@@ -248,7 +248,26 @@ pub fn flatmap(memory: *ReservedBumpAllocator, x: Value, function: *const @impor
             const result = try evaluateScope(memory, &.{function.*}, item, item);
             if (result.tuple) |tuple| try spliced.appendSlice(a, tuple) else try spliced.append(a, result);
         }
-        return .{ .tuple = try spliced.toOwnedSlice(a) };
+        // Give every item the lowest rank: higher-rank arrays are split into cells of that rank.
+        var rank: ?usize = null;
+        for (spliced.items) |item| {
+            if (item.tuple == null) rank = @min(rank orelse item.shape.len, item.shape.len);
+        }
+        const target = rank orelse return .{ .tuple = try spliced.toOwnedSlice(a) };
+        var cells: std.ArrayList(Value) = .empty;
+        for (spliced.items) |item| {
+            if (item.tuple != null or item.shape.len == target) {
+                try cells.append(a, item);
+                continue;
+            }
+            const cell_shape = item.shape[item.shape.len - target ..];
+            var cell_count: usize = 1;
+            for (item.shape[0 .. item.shape.len - target]) |dimension| cell_count *= dimension;
+            var cell_len: usize = 1;
+            for (cell_shape) |dimension| cell_len *= dimension;
+            for (0..cell_count) |c| try cells.append(a, .{ .data = item.data[c * cell_len ..][0..cell_len], .shape = cell_shape });
+        }
+        return .{ .tuple = try cells.toOwnedSlice(a) };
     }
     const mapped = try eachItems(memory, items, function, null);
     const results = mapped.tuple orelse {
