@@ -52,7 +52,9 @@ pub fn match(memory: *ReservedBumpAllocator, x: Value, arms: @FieldType(@import(
         };
         return evaluateScope(memory, &.{function}, captures, captures);
     }
-    std.debug.print("MatchFailed: no format string matched\n", .{});
+    var text: std.Io.Writer.Allocating = .init(a);
+    @import("../display.zig").writeString(a, &text.writer, x) catch {};
+    std.debug.print("MatchFailed: no format string matched {s}\n", .{text.written()});
     return error.MatchFailed;
 }
 
