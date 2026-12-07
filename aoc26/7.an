@@ -10,7 +10,7 @@ children =\\ fetchline Match ⟦
 
 combine =\\λ fetchline,𝕫 |δ Switch ⟦ {kite shape length dec} 
 { antiformat,"is _,_ from *" |δ add  } # child length 1
-{ kite Unc add half } # child length 2 
+{ kite Unc.vec add half } # child length 2 
 ⟧
 
 λ "SHOVEL" |> Recurse ⟦ Print,"sasa" basecase,𝕩 children,𝕩 combine,𝕩 ⟧
