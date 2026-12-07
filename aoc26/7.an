@@ -1,0 +1,20 @@
+
+fetchline = δ{ Debug.str format,"\n_ (.*)"  Flip regex.first }
+
+basecase =\\ fetchline unformat,"is at _,_" 
+
+children =\\ fetchline Match ⟦
+"is _,_ from _" take,-1
+"is between _ and _" id
+⟧
+
+combine =\\λ fetchline,𝕫 |𝒹 Switch ⟦ {kestrel length dec} 
+{ unformat,"is _,_ from " |𝒹 add  } # child length 1
+{ add half } # child length 2
+⟧
+
+λ "SHOVEL" |> Recurse ⟦ basecase,𝕩 children,𝕩 combine,𝕩 ⟧
+
+# std imports
+# dec = sub,1
+# half = div,2
