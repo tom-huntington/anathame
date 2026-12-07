@@ -343,6 +343,12 @@ pub fn @"debug.str"(a: std.mem.Allocator, x: Value, _: Value) !Value {
     return x;
 }
 
+/// Print the second argument as a Unicode string and return the first unchanged.
+pub fn print(a: std.mem.Allocator, x: Value, message: Value) !Value {
+    try @import("../logging.zig").printArguments(a, message, null, true, null);
+    return x;
+}
+
 /// Integers from start up to, but excluding, sentinel. Reversed bounds are empty.
 pub fn range(a: std.mem.Allocator, start: Value, sentinel: Value) !Value {
     return integerRange(a, start, sentinel, false);
