@@ -1001,7 +1001,10 @@ const Recurse = struct {
         if (result.tuple != null) return error.ExpectedArray;
         for (result.data) |number| if (std.math.isNan(number)) return error.RecurseSentinelResult;
         if (self.component) |component| {
-            if (!std.mem.eql(usize, result.shape, component)) return error.RecurseResultShapeMismatch;
+            if (!std.mem.eql(usize, result.shape, component)) {
+                std.debug.print("RecurseResultShapeMismatch: expected shape {any}, got {any}\n", .{ component, result.shape });
+                return error.RecurseResultShapeMismatch;
+            }
         } else self.component = try self.cache.dupe(usize, result.shape);
     }
 

@@ -4,13 +4,13 @@ fetchline = δ{ (debug.str format,"\n_ (.*)")  Flip regex.first }
 basecase =\\ fetchline antiformat.empty,"is at _,_" 
 
 children =\\ fetchline Match ⟦
-"is _,_ from *" id
+"is * from _" id
 "is between _ and _" id
 ⟧
 
-combine =\\λ fetchline,𝕫 |δ Switch ⟦ {kite length dec} 
+combine =\\λ fetchline,𝕫 |δ Switch ⟦ {kite shape length dec} 
 { antiformat,"is _,_ from *" |δ add  } # child length 1
-{ kite Unc add half } # child length 2
+{ kite Unc add half } # child length 2 
 ⟧
 
 λ "SHOVEL" |> Recurse ⟦ Print,"sasa" basecase,𝕩 children,𝕩 combine,𝕩 ⟧
