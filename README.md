@@ -107,6 +107,7 @@ Caret `sub^1` binds to the leading parameters: `\ sub^1` on `3` returns `-2`.
 `->` is a lambda. The scope's arity and the number of parameters decide what the body is.
 When every argument is a parameter, `\ a -> ...` or `\\ a, b -> ...`, the body is a value expression:
 `x |> monadic function`, `x y |> dyadic function`, or C syntax such as `a*5`.
+In C syntax `x^k` is `power(x,k)`, with the precedence of Python's `**`: it binds tighter than `*` and a leading minus and is right associative, so `-2^2` is `-4` and `2^3^2` is `512`.
 A dyadic scope with one parameter is curried, `\\ a -> ...`: the body is a monadic tacit function
 applied to the second argument, and needs no `\` after `->`: `\\ trees -> keep,trees sum`.
 

@@ -1527,8 +1527,14 @@ fn foldValue(a: std.mem.Allocator, value: Instruction) anyerror!Instruction {
 
 fn valueExpression(a: std.mem.Allocator, lexer: *Lexer, token: []const u8, names: *const std.StringHashMapUnmanaged(Instruction), minimum: u8) anyerror!?Instruction {
     var left: Instruction = blk: {
-        if (std.mem.eql(u8, token, "-")) {
-            const operand_token = (try lexer.next()) orelse return error.ExpectedLiteral;
+        // As in Python, `^` binds tighter than a leading minus: `-2^2` is `-(2^2)`.
+        const signed_base = token.len > 1 and token[0] == '-' and next_is_power: {
+            var look = lexer.*;
+            const op = (try look.next()) orelse break :next_is_power false;
+            break :next_is_power std.mem.eql(u8, op, "^");
+        };
+        if (std.mem.eql(u8, token, "-") or signed_base) {
+            const operand_token = if (signed_base) token[1..] else (try lexer.next()) orelse return error.ExpectedLiteral;
             const operand = (try valueExpression(a, lexer, operand_token, names, 7)) orelse return error.ExpectedLiteral;
             break :blk try foldValue(a, .{ .expression = .{
                 .arguments = try a.dupe(Instruction, &.{operand}),
@@ -1610,7 +1616,7 @@ fn valueExpression(a: std.mem.Allocator, lexer: *Lexer, token: []const u8, names
         const offset = lexer.offset;
         const op = (try lexer.next()) orelse break;
         const adjacent = lexer.offset - op.len == offset;
-        const precedence: u8 = if (std.mem.eql(u8, op, "_")) 1 else if (std.mem.eql(u8, op, "||")) 2 else if (std.mem.eql(u8, op, "&&")) 3 else if (std.mem.eql(u8, op, "<") or std.mem.eql(u8, op, ">")) 4 else if (std.mem.eql(u8, op, "+") or std.mem.eql(u8, op, "-")) 5 else if (std.mem.eql(u8, op, "/") or std.mem.eql(u8, op, "*")) 6 else 0;
+        const precedence: u8 = if (std.mem.eql(u8, op, "_")) 1 else if (std.mem.eql(u8, op, "||")) 2 else if (std.mem.eql(u8, op, "&&")) 3 else if (std.mem.eql(u8, op, "<") or std.mem.eql(u8, op, ">")) 4 else if (std.mem.eql(u8, op, "+") or std.mem.eql(u8, op, "-")) 5 else if (std.mem.eql(u8, op, "/") or std.mem.eql(u8, op, "*")) 6 else if (std.mem.eql(u8, op, "^")) 7 else 0;
         // A signed numeric token immediately following an atom is subtraction.
         const signed = adjacent and op.len > 1 and op[0] == '-' and op[1] != '>';
         const rank: u8 = if (signed) 5 else precedence;
@@ -1619,7 +1625,8 @@ fn valueExpression(a: std.mem.Allocator, lexer: *Lexer, token: []const u8, names
             break;
         }
         const next = if (signed) op[1..] else (try lexer.next()) orelse return error.ExpectedLiteral;
-        const right = (try valueExpression(a, lexer, next, names, rank + 1)) orelse return error.ExpectedLiteral;
+        // `^` is right associative, like Python's `**`.
+        const right = (try valueExpression(a, lexer, next, names, if (rank == 7) rank else rank + 1)) orelse return error.ExpectedLiteral;
         if (precedence == 1) {
             var items: std.ArrayList(Instruction) = .empty;
             try items.appendSlice(a, &.{ left, right });
@@ -1643,6 +1650,7 @@ fn valueExpression(a: std.mem.Allocator, lexer: *Lexer, token: []const u8, names
                 '>' => "greater",
                 '&' => "and",
                 '|' => "or",
+                '^' => "power",
                 else => unreachable,
             };
             left = try foldValue(a, .{ .expression = .{ .arguments = try a.dupe(Instruction, &.{ left, right }), .body = try a.dupe(Instruction, &.{.{ .primitive = name }}) } });
