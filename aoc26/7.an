@@ -1,20 +1,22 @@
-
-fetchline = δ{ (debug.str format,"\n_ (.*)")  Flip regex.first }
-
-basecase =\\ fetchline antiformat.empty,"is at _,_" 
-
-children =\\ fetchline Match ⟦
-"is * from _" id
-"is between _ and _" id
+linekeys = Match.comp ⟦
+    "_ is at *,*" id
+    "_ is *,* from _" id
+    "_ is between _ and _" id
 ⟧
-
-combine =\\λ fetchline,𝕫 |δ Switch ⟦ {kite shape length dec} 
-{ antiformat,"is _,_ from *" |δ add  } # child length 1
-{ kite Unc.vec add half } # child length 2 
+keys = \ Flatmap.tuple linekeys deduplicate
+combineindicators = Switch ⟦ (tally,-2 dec)
+    id
+    mul.mat^[1 -1]
+    mul.mat^[2 -1 -1]
 ⟧
-
-λ "SHOVEL" |> Recurse ⟦ Print,"sasa" basecase,𝕩 children,𝕩 combine,𝕩 ⟧
+coefficientmatrix = Each \\ linekeys |δ Table.vec equals.vec combineindicators
+constantvector = Match ⟦
+    "* is at _,_" id
+    "* is _,_ from *" id
+    "* is between * and *" kite,[0 0]
+⟧
+\ lines \ (keys |𝓈 coefficientmatrix pseudoinverse) |σ 𝒹{Each constantvector mul.mat} |φ (keys indexin.vec,"X") pick round
 
 # std imports
 # dec = sub,1
-# half = div,2
+# lines = split,@\n

@@ -1,4 +1,3 @@
-
 A is at 10606,13707
 B is +17,-161 from A
 C is -91,+60 from D

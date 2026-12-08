@@ -111,6 +111,7 @@ pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
     .{ "half", "div,2" },
     .{ "sqrt", "power,0.5" },
     .{ "min_index", "\\Reduce.comp min |s indexin" },
+    .{ "rank", "\\ shape length" },
 });
 
 fn defineStd(a: std.mem.Allocator, name: []const u8, names: *std.StringHashMapUnmanaged(Instruction)) !void {
