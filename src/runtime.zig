@@ -668,8 +668,8 @@ fn printPattern(pattern: @import("parser.zig").Pattern) void {
             std.debug.print("<extractor>`", .{});
             printPattern(extractor.pattern.*);
         },
-        .name => |name| std.debug.print("{s}", .{name}),
-        .rest => |name| std.debug.print("*{s}", .{name}),
+        .name => |name| std.debug.print("{s}", .{@import("parser.zig").displayName(name)}),
+        .rest => |name| std.debug.print("*{s}", .{@import("parser.zig").displayName(name)}),
         .items => |items| {
             std.debug.print("[", .{});
             for (items, 0..) |item, i| {
@@ -689,7 +689,7 @@ fn bindPattern(memory: *ReservedBumpAllocator, a: std.mem.Allocator, pattern: @i
         },
         .name, .rest => |name| {
             if (memory.bindings.contains(name)) {
-                std.debug.print("shadowed names not allowed: {s}\n", .{name});
+                std.debug.print("shadowed names not allowed: {s}\n", .{@import("parser.zig").displayName(name)});
                 return error.ShadowedNamesNotAllowed;
             }
             try memory.bindings.put(a, name, value);

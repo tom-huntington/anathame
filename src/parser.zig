@@ -822,7 +822,7 @@ fn insertPrefixCombinator(a: std.mem.Allocator, body: []const Instruction, kind:
 
 fn printArityInstruction(instruction: Instruction) void {
     switch (instruction) {
-        .primitive, .variable => |name| std.debug.print("{s}", .{name}),
+        .primitive, .variable => |name| std.debug.print("{s}", .{displayName(name)}),
         .partial => |partial| std.debug.print("{s} (partially applied)", .{partial.name}),
         .component => |component| printArityInstruction(component.function.*),
         .scope => |scope| {
@@ -1915,11 +1915,23 @@ fn placeholderParameters(a: std.mem.Allocator, form: PlaceholderForm, lexer: Lex
     const placeholders = form.placeholders();
     const parameters = try a.alloc(Pattern, placeholders.len);
     for (placeholders, parameters) |placeholder, *parameter| {
-        parameter.* = .{ .name = placeholder };
-        try names.put(a, placeholder, .{ .variable = placeholder });
-        try names.put(a, fmt.unicodeLambdaName(placeholder).?, .{ .variable = placeholder });
+        // Calls see their caller's bindings, so each lambda's placeholders get their own name:
+        // a named function using `_y` can then be called inside another `_y` lambda.
+        placeholder_count += 1;
+        const unique = try std.fmt.allocPrint(a, "{s}#{d}", .{ placeholder, placeholder_count });
+        parameter.* = .{ .name = unique };
+        try names.put(a, placeholder, .{ .variable = unique });
+        try names.put(a, fmt.unicodeLambdaName(placeholder).?, .{ .variable = unique });
     }
     return parameters;
+}
+
+var placeholder_count: usize = 0;
+
+/// A placeholder's name without the suffix that makes it unique, for messages.
+pub fn displayName(name: []const u8) []const u8 {
+    if (std.mem.startsWith(u8, name, "_")) if (std.mem.indexOfScalar(u8, name, '#')) |end| return name[0..end];
+    return name;
 }
 
 fn lambdaParameters(a: std.mem.Allocator, lexer: *Lexer, names: *std.StringHashMapUnmanaged(Instruction)) ![]const Pattern {
