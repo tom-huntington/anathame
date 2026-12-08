@@ -193,6 +193,21 @@ pub fn unsqueeze(a: std.mem.Allocator, x: Value, axis_: Value) !Value {
     return .{ .data = x.data, .shape = try std.mem.concat(a, usize, &.{ x.shape[0..position], &one, x.shape[position..] }) };
 }
 
+/// Prepend length-1 axes to `x` until its rank is `rank`; a value already of that rank or more is unchanged.
+pub fn fixrank(a: std.mem.Allocator, x: Value, rank_: Value) !Value {
+    if (x.tuple != null or rank_.tuple != null) return error.ExpectedArray;
+    if (rank_.data.len != 1) return error.InvalidInput;
+    const rank = rank_.data[0];
+    if (!std.math.isFinite(rank) or @trunc(rank) != rank or rank < 0) return error.InvalidInput;
+    const target: usize = @intFromFloat(rank);
+    if (target <= x.shape.len) return .{ .data = x.data, .shape = try a.dupe(usize, x.shape) };
+    const shape = try a.alloc(usize, target);
+    const extra = target - x.shape.len;
+    @memset(shape[0..extra], 1);
+    @memcpy(shape[extra..], x.shape);
+    return .{ .data = x.data, .shape = shape };
+}
+
 /// Uiua's format string: fill each `_` hole of the format string `pattern` with an item of `x`, the
 /// inverse of `antiformat`. A tuple gives its elements, an array its rows along the leading axis, but
 /// with a single hole `x` fills it whole. A scalar is written as a number (`-2.5`, as `to_string`), a vector
