@@ -64,7 +64,7 @@ pub const Instruction = union(enum) {
     alternative,
     superposition: struct { branches: []const []const Instruction, shape: []const usize, function_alternatives: bool = false },
     combinator: struct { kind: Combinator, yeild: bool = false },
-    scope: struct { macro_definition: ?*const Macro = null, parameters: []const Pattern = &.{}, arity: usize, instructions: []const Instruction, default_arguments: ?[]const Value = null, bind_second: bool = false, triadic_index: usize = 0 },
+    scope: struct { macro_definition: ?*const Macro = null, parameters: []const Pattern = &.{}, arity: usize, instructions: []const Instruction, default_arguments: ?[]const Value = null, bind_second: bool = false, triadic_index: usize = 0, name: ?[]const u8 = null },
     /// A triadic scope with one argument bound: `f^v` binds the first, `f,v` the last.
     triadic_applied: struct { function: *const Instruction, argument: *const Instruction, leading: bool },
 };
@@ -230,7 +230,9 @@ fn define(a: std.mem.Allocator, name: []const u8, source_body: []const u8, names
         std.debug.print("Invalid declaration for '{s}': expected a constant, a single function, or a combination of functions with an explicit arity.\nTo declare a unary function, write: {s} =\\ {s} ...\n", .{ name, name, declaration });
         return error.InvalidSyntax;
     };
-    try names.put(a, name, definition);
+    var named = definition;
+    if (named == .scope and named.scope.default_arguments == null) named.scope.name = name;
+    try names.put(a, name, named);
 }
 
 /// The definition a single function body stands for, or null if `body` is not one.
@@ -829,6 +831,7 @@ fn printArityInstruction(instruction: Instruction) void {
         .partial => |partial| std.debug.print("{s} (partially applied)", .{partial.name}),
         .component => |component| printArityInstruction(component.function.*),
         .scope => |scope| {
+            if (scope.name) |name| return std.debug.print("{s}", .{name});
             std.debug.print("(", .{});
             for (scope.instructions, 0..) |child, i| {
                 if (i > 0) std.debug.print(" ", .{});
