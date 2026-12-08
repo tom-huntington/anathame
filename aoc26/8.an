@@ -1,22 +1,13 @@
 seed =\ lines first antiformat,"Seed: _"
 password =\ ints Focus,0 (add,100000000000000 dec) Unc {add |𝓃 couple}
-# rang =\ mul,2 add,1 |𝓈 couple unsqueeze,0
-# expand =\\ rang |𝒹 slice reverse |𝓃 join
-
-
 reflect =λ λ 2*𝕪 - 𝕩
 midpoint =λ λ 0.5*𝕪 + 0.25*(𝕩^2 + 3*𝕩)
 
-# quadratic formular for gauss's formular  k(k+1)/2 - 2offset
-
-step = λ λ 0.5 * ((8*(𝕩 - 𝕪 + 1) + 1)^0.5 - 1)
-
+# quadratic formular for Gauss's formular k(k+1)/2 = offset
+step =λ λ 0.5 * ((8*(𝕩 - 𝕪 + 1) + 1)^0.5 - 1)
 
 # Display.string!
-
-
-
-\ password |φ seed \λ Unc range Each Recurse ⟦ Debug pickor^𝕪,null  ((step,length(𝕪) ceil midpoint,length(𝕪) sub,1) |𝓈 reflect)  id  ⟧
+\ password |φ seed \λ Unc range Each Recurse ⟦ pickor^𝕪,null ((step,length(𝕪) ceil midpoint,length(𝕪) sub,1) |𝓈 reflect) id ⟧
 
 # std imports
 # lines = split,@\n
