@@ -1714,8 +1714,8 @@ fn multilineString(a: std.mem.Allocator, token: []const u8) ![]const u8 {
     return decoded.toOwnedSlice(a);
 }
 
-fn shadowed() error{ShadowedNamesNotAllowed} {
-    std.debug.print("shadowed names not allowed\n", .{});
+fn shadowed(name: []const u8) error{ShadowedNamesNotAllowed} {
+    std.debug.print("shadowed names not allowed: {s}\n", .{name});
     return error.ShadowedNamesNotAllowed;
 }
 
@@ -1782,7 +1782,7 @@ fn patternAtom(a: std.mem.Allocator, lexer: *Lexer, names: *std.StringHashMapUnm
     }
     if (!validName(token)) return error.InvalidFunctionName;
     if (names.contains(token) or @import("primitives.zig").known(token) or
-        std.mem.eql(u8, token, "tup")) return shadowed();
+        std.mem.eql(u8, token, "tup")) return shadowed(token);
     try names.put(a, token, .{ .variable = token });
     return if (rest) .{ .rest = token } else .{ .name = token };
 }

@@ -689,7 +689,7 @@ fn bindPattern(memory: *ReservedBumpAllocator, a: std.mem.Allocator, pattern: @i
         },
         .name, .rest => |name| {
             if (memory.bindings.contains(name)) {
-                std.debug.print("shadowed names not allowed\n", .{});
+                std.debug.print("shadowed names not allowed: {s}\n", .{name});
                 return error.ShadowedNamesNotAllowed;
             }
             try memory.bindings.put(a, name, value);
