@@ -1117,6 +1117,92 @@ pub fn invComponents(a: std.mem.Allocator, x: Value, dimensions: usize) !Value {
     return .{ .data = data, .shape = try a.dupe(usize, x.shape) };
 }
 
+/// The Moore–Penrose pseudoinverse of each trailing m×n matrix of `x`, an n×m matrix.
+/// Singular values at most max(m, n)·ε·σ_max count as zero, as in MATLAB's `pinv`.
+pub fn pseudoinverse(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    if (x.tuple != null) return error.ExpectedArray;
+    if (x.shape.len < 2) return @import("../runtime.zig").shapeMismatch("pseudoinverse", &.{x});
+    const m = x.shape[x.shape.len - 2];
+    const n = x.shape[x.shape.len - 1];
+    const shape = try a.dupe(usize, x.shape);
+    shape[shape.len - 2] = n;
+    shape[shape.len - 1] = m;
+    const data = try a.alloc(f64, x.data.len);
+    const size = m * n;
+    if (size == 0) return .{ .data = data, .shape = shape };
+    // Work on the tall orientation: pinv(Aᵀ) = pinv(A)ᵀ, so a wide matrix is transposed going in and coming out.
+    const wide = n > m;
+    const rows = @max(m, n);
+    const cols = @min(m, n);
+    const scratch = try a.alloc(f64, size + cols * cols + cols);
+    defer a.free(scratch);
+    const w = scratch[0..size]; // rows×cols, its columns rotated to be orthogonal: W = A·V = U·Σ
+    const v = scratch[size..][0 .. cols * cols]; // cols×cols, the accumulated rotations
+    const squares = scratch[size + cols * cols ..][0..cols]; // σⱼ²
+    var offset: usize = 0;
+    while (offset < data.len) : (offset += size) {
+        const matrix = x.data[offset..][0..size];
+        for (0..rows) |i| for (0..cols) |j| {
+            w[i * cols + j] = if (wide) matrix[j * n + i] else matrix[i * n + j];
+        };
+        @memset(v, 0);
+        for (0..cols) |j| v[j * cols + j] = 1;
+        // One-sided (Hestenes) Jacobi SVD: rotate pairs of columns until all are orthogonal.
+        var sweep: usize = 0;
+        while (sweep < 100) : (sweep += 1) {
+            var rotated = false;
+            for (0..cols) |p| for (p + 1..cols) |q| {
+                var alpha: f64 = 0;
+                var beta: f64 = 0;
+                var gamma: f64 = 0;
+                for (0..rows) |i| {
+                    const wp = w[i * cols + p];
+                    const wq = w[i * cols + q];
+                    alpha += wp * wp;
+                    beta += wq * wq;
+                    gamma += wp * wq;
+                }
+                if (gamma == 0 or @abs(gamma) <= std.math.floatEps(f64) * @sqrt(alpha) * @sqrt(beta)) continue;
+                rotated = true;
+                const zeta = (beta - alpha) / (2 * gamma);
+                const t = std.math.copysign(@as(f64, 1), zeta) / (@abs(zeta) + std.math.hypot(@as(f64, 1), zeta));
+                const c = 1 / @sqrt(1 + t * t);
+                const s = c * t;
+                for (0..rows) |i| {
+                    const wp = w[i * cols + p];
+                    const wq = w[i * cols + q];
+                    w[i * cols + p] = c * wp - s * wq;
+                    w[i * cols + q] = s * wp + c * wq;
+                }
+                for (0..cols) |i| {
+                    const vp = v[i * cols + p];
+                    const vq = v[i * cols + q];
+                    v[i * cols + p] = c * vp - s * vq;
+                    v[i * cols + q] = s * vp + c * vq;
+                }
+            };
+            if (!rotated) break;
+        }
+        var largest: f64 = 0;
+        for (squares, 0..) |*square, j| {
+            square.* = 0;
+            for (0..rows) |i| square.* += w[i * cols + j] * w[i * cols + j];
+            largest = @max(largest, square.*);
+        }
+        const tolerance = @as(f64, @floatFromInt(rows)) * std.math.floatEps(f64) * @sqrt(largest);
+        // A⁺ = V·Σ⁺·Uᵀ = V·Σ⁻²·Wᵀ over the singular values above the tolerance.
+        const out = data[offset..][0..size];
+        for (0..cols) |i| for (0..rows) |k| {
+            var sum: f64 = 0;
+            for (0..cols) |j| {
+                if (@sqrt(squares[j]) > tolerance) sum += v[i * cols + j] * w[k * cols + j] / squares[j];
+            }
+            if (wide) out[k * m + i] = sum else out[i * m + k] = sum;
+        };
+    }
+    return .{ .data = data, .shape = shape };
+}
+
 /// Repeat the lower-rank `v` cyclically to one rank-`dimensions` component of `other`.
 fn extendToComponent(a: std.mem.Allocator, v: Value, other: Value, dimensions: usize) !Value {
     const cell = other.shape[other.shape.len - dimensions ..];

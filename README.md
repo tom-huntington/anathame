@@ -160,6 +160,7 @@ Dyadic pervasives broadcast like numpy: shapes align on trailing axes and length
 `format,f` is Uiua's format string and the inverse of `antiformat`: it fills the `_` holes of `f` with the elements of a tuple or the rows of an array, or with its whole argument when `f` has one hole. A scalar is written as a number, a vector as the string of its code points: `[1 3] |> format,"_ to _"` is `"1 to 3"`.
 `antisplit,d` is the inverse of `split,d`: it joins the elements of a tuple or the rows of an array with the delimiter `d` between them: `["ab" "cd"] |> antisplit,@,` is `"ab,cd"`. `ApplyUnder` undoes `split,d` with it: `ApplyUnder (Each reverse) split,@,` on `"ab,cde"` is `"ba,edc"`.
 `inv` takes the reciprocal of each element (`[2 4] |> inv` is `[0.5 0.25]`); `inv.mat` instead inverts each trailing 2x2 or 3x3 matrix (`[1_2 3_4] |> inv.mat` is `[¯2_1 1.5_¯0.5]`).
+`pseudoinverse` is the Moore–Penrose pseudoinverse of each trailing m×n matrix, an n×m matrix (computed by SVD; singular values below max(m,n)·ε·σ_max count as zero): `[1_2 2_4] |> pseudoinverse` is `[0.04_0.08 0.08_0.16]`.
 `round` rounds each element to the nearest integer, halves away from zero (`[1.5 ¯2.5 0.4] |> round` is `[2 ¯3 0]`).
 `power` raises `x` to the power `y` elementwise (`2 [1 2 3] |> power` is `[2 4 8]`).
 `log` is the logarithm of `x` in base `y` elementwise (`[8 9] [2 3] |> log` is `[3 2]`).
