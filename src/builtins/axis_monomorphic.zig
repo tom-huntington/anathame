@@ -680,6 +680,21 @@ pub fn arrayShape(a: std.mem.Allocator, value: Value, _: Value) !Value {
     return .{ .data = data, .shape = try a.dupe(usize, &.{value.shape.len}) };
 }
 
+/// The length of axis `y` of `x`, elementwise over `y`; a negative `y` counts from the end,
+/// and an axis that does not exist has length 1.
+pub fn tally(a: std.mem.Allocator, value: Value, axes: Value) !Value {
+    if (value.tuple != null or axes.tuple != null) return error.ExpectedArray;
+    const data = try a.alloc(f64, axes.data.len);
+    errdefer a.free(data);
+    const rank: f64 = @floatFromInt(value.shape.len);
+    for (axes.data, data) |axis, *item| {
+        if (std.math.isNan(axis) or @trunc(axis) != axis) return error.InvalidInput;
+        const i = if (axis < 0) axis + rank else axis;
+        item.* = if (i < 0 or i >= rank) 1 else @floatFromInt(value.shape[@intFromFloat(i)]);
+    }
+    return .{ .data = data, .shape = try a.dupe(usize, axes.shape) };
+}
+
 /// Uiua reshape without fill: scalar repetition, cyclic lists, and inferred axes.
 pub fn reshape(a: std.mem.Allocator, value: Value, dimensions: Value) !Value {
     return reshapeWith(a, value, dimensions, null);

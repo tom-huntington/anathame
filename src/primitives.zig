@@ -72,7 +72,7 @@ pub fn arity(name: []const u8) ?usize {
         .{ "index", {} },          .{ "range", {} },         .{ "range_inclusive", {} }, .{ "in.closed", {} },
         .{ "tuple", {} },          .{ "reshape", {} },       .{ "fill", {} },            .{ "full", {} },
         .{ "base", {} },           .{ "join", {} },          .{ "couple", {} },          .{ "distance", {} },
-        .{ "quadrance", {} },      .{ "stride", {} },        .{ "stride.vec", {} },      .{ "count", {} },
+        .{ "quadrance", {} },      .{ "tally", {} },         .{ "stride", {} },        .{ "stride.vec", {} },      .{ "count", {} },
         .{ "take", {} },           .{ "drop", {} },          .{ "prepend", {} },         .{ "indexin", {} },      .{ "memberof", {} },
         .{ "select", {} },         .{ "split", {} },         .{ "split.first", {} }, .{ "antisplit", {} },     .{ "keep", {} },
         .{ "antibase", {} },       .{ "regex.ismatch", {} }, .{ "regex.all", {} },   .{ "regex.first", {} },      .{ "convolve.same", {} },
