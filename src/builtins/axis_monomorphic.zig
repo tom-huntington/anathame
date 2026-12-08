@@ -138,6 +138,7 @@ pub fn pick(a: std.mem.Allocator, source: Value, indices: Value) !Value {
 }
 
 /// Like `pick`, but a `:` index selects the whole axis: `slice,[: 1]` is the second column of a matrix.
+/// A rank-2 index gives a `start end` range per axis: `slice,[1_3 0_2]`.
 /// Returns the part of the array that `Focus` would apply its function to.
 pub fn slice(a: std.mem.Allocator, source: Value, indices: Value) !Value {
     const selection = try @import("hofs.zig").Selection.init(a, source, indices);

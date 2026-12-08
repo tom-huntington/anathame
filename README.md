@@ -129,6 +129,7 @@ A `_` after a name or number is a strand separator, so strand placeholders as `_
 `Focus` is a setter: `Focus,i f` applies `f` to the part of its argument that `pick,i` selects and puts the result back:
 `Focus,1 sq` on `[1 2 3]` is `[1 4 3]`. In an index, `:` selects a whole axis, so `Focus,[: 1] reverse` reverses the second column of a matrix.
 `slice` is the getter: `slice,[: 1]` returns the second column of a matrix.
+An index of rank 2 gives a `start end` range for every axis (one row per axis, exactly as many rows as the array has axes) and keeps every axis: `slice,[1_3 0_2]` is rows 1 and 2, columns 0 and 1. The end is exclusive, a negative bound counts from the end, and `:` is an open bound: `slice,[1_: :_-1]`.
 
 `all_equal` reduces each row to whether its elements are all the same; rows of length 0 or 1 are all equal.
 `all_equal.vec` compares the vectors along the preceding axis: `all_equal.vec` on `[1_2 1_2]` is `1`.

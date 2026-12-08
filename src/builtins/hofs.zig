@@ -1166,6 +1166,9 @@ pub fn recurse(memory: *ReservedBumpAllocator, initial: Value, functions: @Field
 }
 
 /// The cells of `x` that `pick` would select with `indices`, where a `:` index selects the whole axis.
+/// A rank-2 `indices` holds one `start end` row per axis of `x` (exactly as many rows as `x` has axes)
+/// and keeps every axis, cut to `start` (inclusive) through `end` (exclusive): `[1_3 0_2]` is rows 1 and 2,
+/// columns 0 and 1. A negative bound counts from the end, and `:` is the open bound: `[1_: :_2]`.
 pub const Selection = struct {
     /// Storage offsets of each selected cell, in row-major order of the sliced axes.
     offsets: []const usize,
@@ -1173,49 +1176,65 @@ pub const Selection = struct {
     width: usize,
     shape: []const usize,
 
+    /// The positions an index selects along one axis.
+    const Range = struct { start: usize, len: usize, kept: bool };
+
     pub fn init(a: std.mem.Allocator, x: Value, indices: Value) !Selection {
         if (x.tuple != null or indices.tuple != null) return error.ExpectedArray;
-        if (indices.shape.len > 1) return error.InvalidInput;
-        const depth = indices.data.len;
+        if (indices.shape.len > 2) return error.InvalidInput;
+        const ranged = indices.shape.len == 2;
+        if (ranged and (indices.shape[0] != x.shape.len or indices.shape[1] != 2)) return error.InvalidInput;
+        const depth = if (ranged) indices.shape[0] else indices.data.len;
         if (depth > x.shape.len) return error.InvalidInput;
-        // Fixed axes contribute a constant offset; sliced axes are iterated.
+        const ranges = try a.alloc(Range, depth);
+        defer a.free(ranges);
+        for (ranges, x.shape[0..depth], 0..) |*range, dim, k| {
+            if (ranged) {
+                const start = try rangeBound(indices.data[2 * k], dim, 0);
+                const end = try rangeBound(indices.data[2 * k + 1], dim, dim);
+                if (end < start) return error.InvalidInput;
+                range.* = .{ .start = start, .len = end - start, .kept = true };
+            } else if (runtime.isSlice(indices.data[k])) {
+                range.* = .{ .start = 0, .len = dim, .kept = true };
+            } else {
+                range.* = .{ .start = try selectionIndex(indices.data[k], dim), .len = 1, .kept = false };
+            }
+        }
+        // Each axis contributes its start to a base offset; kept axes are iterated.
         var width: usize = 1;
         for (x.shape[depth..]) |dim| width = try std.math.mul(usize, width, dim);
         var base: usize = 0;
         var stride = width;
         const strides = try a.alloc(usize, depth);
         defer a.free(strides);
-        var sliced: std.ArrayList(usize) = .empty;
-        defer sliced.deinit(a);
+        var kept: std.ArrayList(usize) = .empty;
+        defer kept.deinit(a);
         var k = depth;
         while (k > 0) {
             k -= 1;
             strides[k] = stride;
-            if (runtime.isSlice(indices.data[k])) {
-                try sliced.append(a, k);
-            } else {
-                base += try std.math.mul(usize, try selectionIndex(indices.data[k], x.shape[k]), stride);
-            }
+            base += try std.math.mul(usize, ranges[k].start, stride);
+            if (ranges[k].kept) try kept.append(a, k);
             stride = try std.math.mul(usize, stride, x.shape[k]);
         }
-        std.mem.reverse(usize, sliced.items);
-        const shape = try a.alloc(usize, sliced.items.len + x.shape.len - depth);
-        for (sliced.items, 0..) |axis, i| shape[i] = x.shape[axis];
-        @memcpy(shape[sliced.items.len..], x.shape[depth..]);
+        std.mem.reverse(usize, kept.items);
+        const shape = try a.alloc(usize, kept.items.len + x.shape.len - depth);
+        for (kept.items, 0..) |axis, i| shape[i] = ranges[axis].len;
+        @memcpy(shape[kept.items.len..], x.shape[depth..]);
         var count: usize = 1;
-        for (shape[0..sliced.items.len]) |dim| count *= dim;
+        for (shape[0..kept.items.len]) |dim| count *= dim;
         const offsets = try a.alloc(usize, count);
-        const counter = try a.alloc(usize, sliced.items.len);
+        const counter = try a.alloc(usize, kept.items.len);
         defer a.free(counter);
         @memset(counter, 0);
         for (offsets) |*offset| {
             offset.* = base;
-            for (sliced.items, counter) |axis, index| offset.* += index * strides[axis];
+            for (kept.items, counter) |axis, index| offset.* += index * strides[axis];
             var i = counter.len;
             while (i > 0) {
                 i -= 1;
                 counter[i] += 1;
-                if (counter[i] < x.shape[sliced.items[i]]) break;
+                if (counter[i] < ranges[kept.items[i]].len) break;
                 counter[i] = 0;
             }
         }
@@ -1243,6 +1262,16 @@ pub fn focus(memory: *ReservedBumpAllocator, x: Value, indices: Value, function:
     const data = try a.dupe(f64, x.data);
     for (selection.offsets, 0..) |offset, cell| @memcpy(data[offset..][0..width], updated.data[cell * width ..][0..width]);
     return .{ .data = data, .shape = x.shape };
+}
+
+/// A range bound in `0..=size`; a negative bound counts from the end, and `:` is `open`.
+fn rangeBound(bound: f64, size: usize, open: usize) !usize {
+    if (runtime.isSlice(bound)) return open;
+    if (!std.math.isFinite(bound) or @trunc(bound) != bound) return error.InvalidInput;
+    const limit: f64 = @floatFromInt(size);
+    if (bound > limit or bound < -limit) return error.IndexOutOfBounds;
+    const magnitude: usize = @intFromFloat(@abs(bound));
+    return if (bound < 0) size - magnitude else magnitude;
 }
 
 fn selectionIndex(index: f64, size: usize) !usize {
