@@ -34,7 +34,7 @@ pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "conjugate")) return 1;
     if (std.mem.eql(u8, name, "Fanout") or std.mem.eql(u8, name, "Match") or std.mem.eql(u8, name, "Switch")) return 1;
     if (std.mem.eql(u8, name, "InnerProduct")) return 2;
-    if (std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill")) return 3;
+    if (std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill") or std.mem.eql(u8, name, "pickor")) return 3;
     if (std.mem.eql(u8, name, "Each.fill")) return 2;
     if (std.mem.eql(u8, name, "literal_eval")) return 1;
     if (std.mem.eql(u8, name, "literal_eval.pad")) return 2;
@@ -381,7 +381,7 @@ pub const names = [_][]const u8{
     "xlsx",
 };
 pub fn known(name: []const u8) bool {
-    if (std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill")) return true;
+    if (std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill") or std.mem.eql(u8, name, "pickor")) return true;
     if (lookup(name) != null) return true;
     for (names) |n| {
         if (std.mem.eql(u8, n, name)) return true;

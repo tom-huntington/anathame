@@ -128,6 +128,7 @@ A `_` after a name or number is a strand separator, so strand placeholders as `_
 
 `Focus` is a setter: `Focus,i f` applies `f` to the part of its argument that `pick,i` selects and puts the result back:
 `Focus,1 sq` on `[1 2 3]` is `[1 4 3]`. In an index, `:` selects a whole axis, so `Focus,[: 1] reverse` reverses the second column of a matrix.
+`pickor` is `pick` with a fallback, its third argument, for an index out of range; being triadic it is used with the fallback bound: `pickor,99` on `[1 2 3]` and `5` is `99`, on `[1 2 3]` and `1` is `2`.
 `slice` is the getter: `slice,[: 1]` returns the second column of a matrix.
 An index of rank 2 gives a `start end` range for every axis (one row per axis, exactly as many rows as the array has axes) and keeps every axis: `slice,[1_3 0_2]` is rows 1 and 2, columns 0 and 1. The end is exclusive, a negative bound counts from the end, and `:` is an open bound: `slice,[1_: :_-1]`.
 

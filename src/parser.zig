@@ -11,6 +11,8 @@ pub const Instruction = union(enum) {
     primitive: []const u8,
     pad: *const Instruction,
     reshape_fill: *const Instruction,
+    /// `pickor,fallback`: pick, or `fallback` when an index is out of range.
+    pick_or: *const Instruction,
     partition: *const Instruction,
     split: *const Instruction,
     sort_with: *const Instruction,
@@ -523,7 +525,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             }
             // `^` arguments fill from the start and `,` arguments from the end:
             // `pad^a,f` is x -> pad(a, x, f), the same as `pad,f^a`.
-            const filled_name: ?[]const u8 = if (previous.* == .primitive and (std.mem.eql(u8, previous.primitive, "pad") or std.mem.eql(u8, previous.primitive, "reshape.fill"))) previous.primitive else null;
+            const filled_name: ?[]const u8 = if (previous.* == .primitive and isFilledTriadic(previous.primitive)) previous.primitive else null;
             if (filled_name == null and @import("runtime.zig").functionArity(previous.*) != 2) return error.WrongNumberOfArguments;
             const argument = (try lexer.next()) orelse return error.ExpectedLiteral;
             const parsed_argument = (try valueExpression(a, lexer, argument, names, 0)) orelse return error.ExpectedLiteral;
@@ -536,7 +538,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 const fill_token = (try lexer.next()) orelse return error.ExpectedLiteral;
                 const fill = try a.create(Instruction);
                 fill.* = (try valueExpression(a, lexer, fill_token, names, 0)) orelse return error.ExpectedLiteral;
-                previous.* = if (std.mem.eql(u8, name, "pad")) .{ .pad = fill } else .{ .reshape_fill = fill };
+                previous.* = filledTriadic(name, fill);
             }
             const function = try a.create(Instruction);
             function.* = previous.*;
@@ -567,25 +569,18 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             const selected_component = if (previous.* == .component) previous.component else null;
             if (selected_component) |c| previous.* = c.function.*;
             const name = if (previous.* == .primitive) previous.primitive else "";
-            if (previous.* != .primitive and previous.* != .scope and previous.* != .pad and previous.* != .reshape_fill and previous.* != .triadic_applied) return error.ExpectedFunction;
+            if (previous.* != .primitive and previous.* != .scope and previous.* != .pad and previous.* != .reshape_fill and previous.* != .pick_or and previous.* != .triadic_applied) return error.ExpectedFunction;
             if (previous.* == .scope and previous.scope.arity != 2) return error.WrongNumberOfArguments;
-            const is_pad = std.mem.eql(u8, name, "pad");
-            const is_reshape_fill = std.mem.eql(u8, name, "reshape.fill");
-            if (previous.* == .primitive and !is_pad and !is_reshape_fill and try @import("primitives.zig").requireArity(name) != 2) return error.WrongNumberOfArguments;
+            const is_filled = previous.* == .primitive and isFilledTriadic(name);
+            if (previous.* == .primitive and !is_filled and try @import("primitives.zig").requireArity(name) != 2) return error.WrongNumberOfArguments;
             const raw_argument = (try lexer.next()) orelse return error.ExpectedLiteral;
             // Regex pattern literals preserve backslashes for the regex parser: `regex.ismatch,"\d+"`.
             const argument = if (std.mem.startsWith(u8, name, "regex.") and raw_argument[0] == '"') try std.mem.replaceOwned(u8, a, raw_argument, "\\", "\\\\") else raw_argument;
             const parsed_argument = (try valueExpression(a, lexer, argument, names, 0)) orelse return error.ExpectedLiteral;
-            if (is_pad) {
+            if (is_filled) {
                 const fill = try a.create(Instruction);
                 fill.* = parsed_argument;
-                previous.* = .{ .pad = fill };
-                continue;
-            }
-            if (is_reshape_fill) {
-                const fill = try a.create(Instruction);
-                fill.* = parsed_argument;
-                previous.* = .{ .reshape_fill = fill };
+                previous.* = filledTriadic(name, fill);
                 continue;
             }
             const function = try a.create(Instruction);
@@ -1407,7 +1402,7 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
             }
             try result.append(a, bound);
         } else {
-            if (instruction == .primitive and (std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill"))) return error.WrongNumberOfArguments;
+            if (instruction == .primitive and isFilledTriadic(name)) return error.WrongNumberOfArguments;
             if (instruction == .primitive or instruction == .partial) _ = try @import("primitives.zig").requireArity(name);
             try result.append(a, instruction);
         }
@@ -1826,6 +1821,17 @@ const PlaceholderForm = enum {
 
 fn isTriadic(instruction: Instruction) bool {
     return instruction == .scope and instruction.scope.arity == 3;
+}
+
+/// Triadic primitives whose last argument, the fill, is bound with `,` to make a dyadic function.
+fn isFilledTriadic(name: []const u8) bool {
+    return std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill") or std.mem.eql(u8, name, "pickor");
+}
+
+fn filledTriadic(name: []const u8, fill: *const Instruction) Instruction {
+    if (std.mem.eql(u8, name, "pad")) return .{ .pad = fill };
+    if (std.mem.eql(u8, name, "reshape.fill")) return .{ .reshape_fill = fill };
+    return .{ .pick_or = fill };
 }
 
 // Bind the first (`f^v`) or last (`f,v`) argument of the triadic function at `previous`,
