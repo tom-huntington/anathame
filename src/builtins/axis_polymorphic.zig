@@ -525,8 +525,10 @@ pub fn indexin(a: std.mem.Allocator, haystack: Value, needle: Value) !Value {
 }
 
 /// Search selected components; matrix coordinates list the innermost axis first.
+/// A tuple haystack is searched for whole elements, whatever the component.
 pub fn indexinComponents(a: std.mem.Allocator, haystack: Value, needle: Value, dimensions: usize) !Value {
-    if (haystack.tuple != null or needle.tuple != null) return error.InvalidInput;
+    if (haystack.tuple) |items| return indexinTuple(a, items, needle);
+    if (needle.tuple != null) return error.InvalidInput;
     if (dimensions == 0) return error.InvalidAxis;
     if (haystack.shape.len <= dimensions) return indexinCell(a, haystack, needle);
     const frame = haystack.shape[0 .. haystack.shape.len - dimensions];
@@ -555,6 +557,21 @@ pub fn indexinComponents(a: std.mem.Allocator, haystack: Value, needle: Value, d
         @memcpy(data[i * first.data.len ..][0..first.data.len], result.data);
     }
     return .{ .data = data, .shape = shape };
+}
+
+/// The index of the first tuple element equal to the needle, or the tuple
+/// length when absent. A tuple needle gives a vector, one index per element.
+fn indexinTuple(a: std.mem.Allocator, items: []const Value, needle: Value) !Value {
+    const needles: []const Value = if (needle.tuple) |wanted| wanted else &.{needle};
+    const data = try a.alloc(f64, needles.len);
+    for (needles, data) |wanted, *result| {
+        result.* = @floatFromInt(items.len);
+        for (items, 0..) |item, i| if ((ValueContext{}).eql(item, wanted)) {
+            result.* = @floatFromInt(i);
+            break;
+        };
+    }
+    return .{ .data = data, .shape = if (needle.tuple != null) try a.dupe(usize, &.{needles.len}) else &.{} };
 }
 
 fn indexinCell(a: std.mem.Allocator, haystack: Value, needle: Value) !Value {

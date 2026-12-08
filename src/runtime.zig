@@ -812,6 +812,9 @@ fn componentOperation(memory: *ReservedBumpAllocator, c: @FieldType(@import("par
         if (c.type_shape.len != 0) return error.InvalidComponent;
         return hofs.table(memory, x, y, c.function.table, if (c.dimensions) |rank| .{ .rank = rank } else .{ .leading = c.leading_axes });
     }
+    if (x.tuple != null and ((c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "indexin")) or
+        (c.function.* == .partial and std.mem.eql(u8, c.function.partial.name, "indexin"))))
+        return @import("builtins/axis_polymorphic.zig").indexinComponents(memory.allocator(), x, if (c.function.* == .partial) c.function.partial.argument else y, 1);
     if (x.tuple != null) return error.ExpectedArray;
     if (x.shape.len < c.type_shape.len or
         !std.mem.eql(usize, x.shape[x.shape.len - c.type_shape.len ..], c.type_shape)) return error.ShapeMismatch;
