@@ -1109,8 +1109,11 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
         }
         var component = if (instruction == .component) instruction.component else null;
         if (component) |c| instruction = c.function.*;
-        const dynamic = if (instruction == .dynamic_applied and instruction.dynamic_applied.function.* == .primitive) instruction.dynamic_applied else null;
-        if (dynamic) |application| instruction = .{ .partial = .{ .name = application.function.primitive, .argument = .{ .data = &.{0} } } };
+        // `F,v` binds a HOF's last argument and `F^v` its first: both are parsed as `F,v`,
+        // and the result of `F^v` is flipped before the argument is applied.
+        const dynamic_first = instruction == .dynamic_applied and instruction.dynamic_applied.function.* == .flip and instruction.dynamic_applied.function.flip.* == .primitive;
+        const dynamic = if (instruction == .dynamic_applied and (instruction.dynamic_applied.function.* == .primitive or dynamic_first)) instruction.dynamic_applied else null;
+        if (dynamic) |application| instruction = .{ .partial = .{ .name = if (dynamic_first) application.function.flip.primitive else application.function.primitive, .argument = .{ .data = &.{0} } } };
         const name = switch (instruction) {
             .primitive => |name| name,
             .partial => |partial| partial.name,
@@ -1429,6 +1432,11 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
                 const selected = try a.create(Instruction);
                 selected.* = function.*;
                 function.* = .{ .component = .{ .function = selected, .dimensions = c.dimensions, .leading_axes = c.leading_axes, .type_shape = c.type_shape } };
+            }
+            if (dynamic_first) {
+                const unflipped = try a.create(Instruction);
+                unflipped.* = function.*;
+                function.* = .{ .flip = unflipped };
             }
             bound.* = .{ .dynamic_applied = .{ .function = function, .argument = application.argument } };
         }
