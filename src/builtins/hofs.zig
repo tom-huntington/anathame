@@ -388,37 +388,95 @@ pub fn rows(memory: *ReservedBumpAllocator, x: Value, y: Value, function: *const
 
 /// Apply a dyadic function to every pair of leading-axis rows, as in Uiua.
 pub fn tableRows(memory: *ReservedBumpAllocator, x: Value, y: Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
+    return table(memory, x, y, function, .{ .leading = 1 });
+}
+
+/// How `Table` splits an argument: into rank-`rank` cells (`Table.vec`), or along its leading axes (`Table`, `Table.cell`).
+pub const TableCells = union(enum) { rank: usize, leading: usize };
+
+const TableFrame = struct { cells: std.ArrayList(Value) = .empty, frame: std.ArrayList(usize) = .empty };
+
+/// Split `value` into the cells `Table` pairs up. A tuple is a leading axis of its items: plain
+/// `Table` takes the items whole, and a component splits each item, whose frames must agree.
+fn tableCells(a: std.mem.Allocator, value: Value, cells: TableCells, out: *TableFrame) !void {
+    if (value.tuple) |items| {
+        try out.frame.append(a, items.len);
+        const leading_items = cells == .leading and cells.leading <= 1;
+        if (leading_items) return out.cells.appendSlice(a, items);
+        const next: TableCells = if (cells == .leading) .{ .leading = cells.leading - 1 } else cells;
+        var item_frame: ?[]const usize = null;
+        for (items) |item| {
+            var inner: TableFrame = .{};
+            try tableCells(a, item, next, &inner);
+            if (item_frame) |expected| {
+                if (!std.mem.eql(usize, expected, inner.frame.items)) return shapeMismatch("Table", &.{ items[0], item });
+            } else item_frame = inner.frame.items;
+            try out.cells.appendSlice(a, inner.cells.items);
+        }
+        return out.frame.appendSlice(a, item_frame orelse &.{});
+    }
+    const frame_rank = switch (cells) {
+        .rank => |rank| if (value.shape.len < rank) return error.InvalidAxis else value.shape.len - rank,
+        // A scalar is a single row with no frame axis.
+        .leading => |leading| @min(leading, value.shape.len),
+    };
+    const frame = value.shape[0..frame_rank];
+    const cell_shape = value.shape[frame_rank..];
+    var count: usize = 1;
+    for (frame) |dimension| count = try std.math.mul(usize, count, dimension);
+    var width: usize = 1;
+    for (cell_shape) |dimension| width = try std.math.mul(usize, width, dimension);
+    try out.frame.appendSlice(a, frame);
+    for (0..count) |i| try out.cells.append(a, .{ .data = value.data[i * width ..][0..width], .shape = cell_shape });
+}
+
+/// Apply `function` to every pairing of a cell of `x` with a cell of `y`. The result's shape is
+/// x's frame, then y's frame, then the shape every call returns.
+pub fn table(memory: *ReservedBumpAllocator, x: Value, y: Value, function: *const @import("../parser.zig").Instruction, cells: TableCells) anyerror!Value {
     if (functionArity(function.*) != 2) return error.WrongNumberOfArguments;
-    if (x.tuple != null or y.tuple != null) return error.ExpectedArray;
-    const nx = if (x.shape.len == 0) 1 else x.shape[0];
-    const ny = if (y.shape.len == 0) 1 else y.shape[0];
-    const count = try std.math.mul(usize, nx, ny);
     const a = memory.allocator();
+    var xs: TableFrame = .{};
+    var ys: TableFrame = .{};
+    try tableCells(a, x, cells, &xs);
+    try tableCells(a, y, cells, &ys);
+    const nx = xs.cells.items.len;
+    const ny = ys.cells.items.len;
     var data: std.ArrayList(f64) = .empty;
     var output_shape: ?[]const usize = null;
-    for (0..@max(count, 1)) |i| {
-        const first = try rowArgument(a, x, if (count == 0) 0 else i / ny);
-        const second = try rowArgument(a, y, if (count == 0) 0 else i % ny);
-        const result = try evaluateScope(memory, &.{function.*}, first, second);
+    for (0..nx * ny) |i| {
+        const result = try evaluateScope(memory, &.{function.*}, xs.cells.items[i / ny], ys.cells.items[i % ny]);
         if (result.tuple != null) return error.ExpectedArray;
         if (output_shape) |shape| {
             if (!std.mem.eql(usize, shape, result.shape)) return shapeMismatch(@src().fn_name, &.{ firstResult(data.items, shape), result });
         } else {
             output_shape = try a.dupe(usize, result.shape);
         }
-        if (count != 0) try data.appendSlice(a, result.data);
+        try data.appendSlice(a, result.data);
     }
-    var axes: [2]usize = undefined;
-    var rank: usize = 0;
-    if (x.shape.len != 0) {
-        axes[rank] = nx;
-        rank += 1;
+    // With no pairs, call once on fill cells to learn the result shape.
+    if (output_shape == null) {
+        const first = if (nx > 0) xs.cells.items[0] else try emptyTableCell(a, x, cells);
+        const second = if (ny > 0) ys.cells.items[0] else try emptyTableCell(a, y, cells);
+        const result = try evaluateScope(memory, &.{function.*}, first, second);
+        if (result.tuple != null) return error.ExpectedArray;
+        output_shape = try a.dupe(usize, result.shape);
     }
-    if (y.shape.len != 0) {
-        axes[rank] = ny;
-        rank += 1;
-    }
-    return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ axes[0..rank], output_shape.? }) };
+    return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ xs.frame.items, ys.frame.items, output_shape.? }) };
+}
+
+/// A zero cell standing in for the cells of an empty argument.
+fn emptyTableCell(a: std.mem.Allocator, value: Value, cells: TableCells) !Value {
+    if (value.tuple != null) return .{};
+    const frame_rank = switch (cells) {
+        .rank => |rank| value.shape.len - rank,
+        .leading => |leading| @min(leading, value.shape.len),
+    };
+    const shape = value.shape[frame_rank..];
+    var width: usize = 1;
+    for (shape) |dimension| width *= dimension;
+    const data = try a.alloc(f64, width);
+    @memset(data, 0);
+    return .{ .data = data, .shape = shape };
 }
 
 pub fn rowArgument(a: std.mem.Allocator, value: Value, index: usize) !Value {

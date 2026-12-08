@@ -808,6 +808,10 @@ fn componentOperation(memory: *ReservedBumpAllocator, c: @FieldType(@import("par
     if ((c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "equals")) or
         (c.function.* == .partial and std.mem.eql(u8, c.function.partial.name, "equals")))
         return @import("builtins/pervasives.zig").equalsComponents(memory.allocator(), x, if (c.function.* == .partial) c.function.partial.argument else y, c.dimensions orelse return error.InvalidAxis);
+    if (c.function.* == .table) {
+        if (c.type_shape.len != 0) return error.InvalidComponent;
+        return hofs.table(memory, x, y, c.function.table, if (c.dimensions) |rank| .{ .rank = rank } else .{ .leading = c.leading_axes });
+    }
     if (x.tuple != null) return error.ExpectedArray;
     if (x.shape.len < c.type_shape.len or
         !std.mem.eql(usize, x.shape[x.shape.len - c.type_shape.len ..], c.type_shape)) return error.ShapeMismatch;
