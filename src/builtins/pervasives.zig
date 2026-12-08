@@ -36,6 +36,11 @@ pub fn floor(a: std.mem.Allocator, x: Value, _: Value) !Value {
     return unary(a, x, .floor);
 }
 
+/// Round each element up to the nearest integer: `[1.2 ¯1.5 3] |> ceil` is `[2 ¯1 3]`.
+pub fn ceil(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    return unary(a, x, .ceil);
+}
+
 pub fn abs(a: std.mem.Allocator, x: Value, _: Value) !Value {
     return unary(a, x, .abs);
 }
@@ -64,11 +69,12 @@ pub fn round(a: std.mem.Allocator, x: Value, _: Value) !Value {
     return unary(a, x, .round);
 }
 
-fn unary(a: std.mem.Allocator, x: Value, comptime op: enum { floor, round, abs, negate, not, sign, reciprocal }) !Value {
+fn unary(a: std.mem.Allocator, x: Value, comptime op: enum { floor, ceil, round, abs, negate, not, sign, reciprocal }) !Value {
     if (x.tuple != null) return error.InvalidInput;
     const data = try a.alloc(f64, x.data.len);
     for (x.data, data) |item, *output| output.* = switch (op) {
         .floor => @floor(item),
+        .ceil => @ceil(item),
         .round => @round(item),
         .abs => @abs(item),
         .negate => -item,
