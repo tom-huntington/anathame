@@ -65,7 +65,7 @@ pub fn arity(name: []const u8) ?usize {
         .{ "Debug", {} },            .{ "Debugshape", {} }, .{ "Debug.shape", {} }, .{ "Debug.str", {} }, .{ "Print", {} },.{ "ApplyUnder", {} },      .{ "Mapaccum", {} },
         .{ "add", {} },            .{ "mul", {} },           .{ "multiply", {} },        .{ "sub", {} },
         .{ "subtract", {} },       .{ "and", {} },           .{ "or", {} },              .{ "div", {} },
-        .{ "divide", {} },         .{ "mod", {} },           .{ "modulo", {} },          .{ "eq", {} },
+        .{ "divide", {} },         .{ "mod", {} },           .{ "modulo", {} },          .{ "equals", {} },
         .{ "not_eq", {} },         .{ "max", {} },           .{ "maximum", {} },         .{ "min", {} },
         .{ "less", {} },           .{ "less than", {} },     .{ "greater", {} },         .{ "greater than", {} },
         .{ ">", {} },              .{ "pick", {} },          .{ "print", {} },          .{ "slice", {} },

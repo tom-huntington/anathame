@@ -1,4 +1,4 @@
-\ lines eq,@# where 𝓌\\trees-> combinations.vec,2 \ (Unj.vec sub mul.c,i |σ add  memberof.vec^trees Unc and ) |𝓈 keep.mat slice,[: : 1] Unc eq sum∗(length half)
+\ lines equals,@# where 𝓌\\trees-> combinations.vec,2 \ (Unj.vec sub mul.c,i |σ add  memberof.vec^trees Unc and ) |𝓈 keep.mat slice,[: : 1] Unc equals sum∗(length half)
 
 # std imports
 # lines = split,@\n

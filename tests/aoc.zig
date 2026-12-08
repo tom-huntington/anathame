@@ -63,7 +63,7 @@ test "day 4" {
     ,
         \\ part1 =\ convolve.same,[[3 3] 1 |> fill] greater,4 |sig and
         \\ part2 =\ Fix part1
-        \\ \ split,@\n eq,@@ \ part1**part2 |s sub \ flatten sum
+        \\ \ split,@\n equals,@@ \ part1**part2 |s sub \ flatten sum
     , "[13 43]", @src());
 }
 
@@ -97,9 +97,9 @@ test "day 6" {
         \\$   6 98  215 314
         \\$ *   +   *   +  
     ,
-        \\ parseops =\ (split,@\n last.row \ not_eq,@ |s Partition eq,@* flatten )
+        \\ parseops =\ (split,@\n last.row \ not_eq,@ |s Partition equals,@* flatten )
         \\ parsep1 =\ ints2d transpose
-        \\ parsep2 =\ split,@\n transpose \ eq,32 Reduce and not |s Partition id \ ints squeeze
+        \\ parsep2 =\ split,@\n transpose \ equals,32 Reduce and not |s Partition id \ ints squeeze
         \\ \ parsep1**parsep2 |phi parseops Switchuiua (Reduce add) (Reduce mul) sum
     , "[4277556 3263827]", @src());
 }
@@ -208,13 +208,13 @@ test "day 10" {
     //_ = example;
     //const input = @embedFile("d10input.txt");
     try expected_result(input, //example,
-        \\ p1 =\ eq,@# drop,1 drop,-1
-        \\ compute =\ split,@ Unc \\p1`diagram -> drop,-1 Each.fill,0 (ints unwhere) \ incidences -> [0 1] length(incidences) |> cartesian_pow Sort.by sum \ Find.vec (mul.mat,incidences mod,2 eq,diagram all) sum
+        \\ p1 =\ equals,@# drop,1 drop,-1
+        \\ compute =\ split,@ Unc \\p1`diagram -> drop,-1 Each.fill,0 (ints unwhere) \ incidences -> [0 1] length(incidences) |> cartesian_pow Sort.by sum \ Find.vec (mul.mat,incidences mod,2 equals,diagram all) sum
         \\ part1 = \ split,@\n Each compute sum
         \\ p2 =\ ints
-        \\ patterns = \\ b, A_ -> [0 1] length(A_) |> cartesian_pow Filter.vec (mul.mat,A_ \ {less_eq},b all |phi (sub,b mod,2 eq,0 all) and )
+        \\ patterns = \\ b, A_ -> [0 1] length(A_) |> cartesian_pow Filter.vec (mul.mat,A_ \ {less_eq},b all |phi (sub,b mod,2 equals,0 all) and )
         \\ candidates = \\ state, matrix -> state |> patterns,matrix mul.mat,matrix sub^state div,2
-        \\ compute2 =\ split,@ drop,1 Uny Flip \\p2`joltages -> Each.fill,0 (ints unwhere) \ A -> joltages |> Recurse [{ (eq,0 all index,[null 0]) (candidates,A) { (patterns,A Rows sum) |d2 mul,2 add Reduce min } }]
+        \\ compute2 =\ split,@ drop,1 Uny Flip \\p2`joltages -> Each.fill,0 (ints unwhere) \ A -> joltages |> Recurse [{ (equals,0 all index,[null 0]) (candidates,A) { (patterns,A Rows sum) |d2 mul,2 add Reduce min } }]
         \\ part2 =\ split,@\n Each compute2 sum
         \\ \ part1 ** part2
     , "[7 33]", @src());
@@ -269,6 +269,6 @@ test "2022 day 13" {
         \\$ [1,[2,[3,[4,[5,6,0]]]],8,9]
     ;
     try expected_result(example,
-        \\ \ Split,"\n\n" (Split,@\n literal_eval.pad,0 Unc compare) eq,1 \ length iota add,1 |sig mul sum
+        \\ \ Split,"\n\n" (Split,@\n literal_eval.pad,0 Unc compare) equals,1 \ length iota add,1 |sig mul sum
     , "13", @src());
 }

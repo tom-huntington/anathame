@@ -83,8 +83,67 @@ pub fn mod(a: std.mem.Allocator, x: Value, y: Value) !Value {
     return arithmetic(a, x, y, .modulo);
 }
 
-pub fn eq(a: std.mem.Allocator, x: Value, y: Value) !Value {
-    return arithmetic(a, x, y, .equal);
+/// Elementwise equality with numpy broadcasting. A tuple counts as a leading axis of its items
+/// (a one-item tuple stretches), and the result is always an array of bools.
+pub fn equals(a: std.mem.Allocator, x: Value, y: Value) !Value {
+    return equalsComponents(a, x, y, 0);
+}
+
+/// Compare whole rank-`dimensions` cells, broadcasting the frames around them: `equals.vec`
+/// gives one bool per vector pair. Cells of different shapes are unequal.
+pub fn equalsComponents(a: std.mem.Allocator, x: Value, y: Value, dimensions: usize) !Value {
+    if (x.tuple != null or y.tuple != null) {
+        const x_count = if (x.tuple) |items| items.len else 1;
+        const y_count = if (y.tuple) |items| items.len else 1;
+        const count = if (x.tuple == null or x_count == 1) y_count else if (y.tuple == null or y_count == 1 or y_count == x_count) x_count else return error.ShapeMismatch;
+        const results = try a.alloc(Value, count);
+        for (results, 0..) |*result, i| {
+            const left = if (x.tuple) |items| items[if (items.len == 1) 0 else i] else x;
+            const right = if (y.tuple) |items| items[if (items.len == 1) 0 else i] else y;
+            result.* = try equalsComponents(a, left, right, dimensions);
+            if (!std.mem.eql(usize, result.shape, results[0].shape)) return error.ShapeMismatch;
+        }
+        const cell_shape: []const usize = if (count > 0) results[0].shape else &.{};
+        var data: std.ArrayList(f64) = .empty;
+        for (results) |result| try data.appendSlice(a, result.data);
+        return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{count}, cell_shape }) };
+    }
+    if (dimensions == 0) return arithmetic(a, x, y, .equal);
+    if (x.shape.len < dimensions or y.shape.len < dimensions) return error.InvalidAxis;
+    // Broadcast cell indices over the frames, then compare the paired cells whole.
+    const x_frame = x.shape[0 .. x.shape.len - dimensions];
+    const y_frame = y.shape[0 .. y.shape.len - dimensions];
+    const x_cell = x.shape[x_frame.len..];
+    const y_cell = y.shape[y_frame.len..];
+    const x_size = cellSize(x_cell);
+    const y_size = cellSize(y_cell);
+    const Pair = struct {
+        fn f(l: f64, r: f64, out: *[2]f64) void {
+            out.* = .{ l, r };
+        }
+    };
+    const pairs = try broadcastZip(a, try indices(a, x_frame), try indices(a, y_frame), "equals", 2, Pair.f);
+    const same_shape = std.mem.eql(usize, x_cell, y_cell);
+    const data = try a.alloc(f64, pairs.data.len / 2);
+    for (data, 0..) |*output, i| {
+        const l: usize = @intFromFloat(pairs.data[2 * i]);
+        const r: usize = @intFromFloat(pairs.data[2 * i + 1]);
+        output.* = @floatFromInt(@intFromBool(same_shape and std.mem.eql(f64, x.data[l * x_size ..][0..x_size], y.data[r * y_size ..][0..y_size])));
+    }
+    return .{ .data = data, .shape = pairs.shape[0 .. pairs.shape.len - 1] };
+}
+
+fn cellSize(shape: []const usize) usize {
+    var size: usize = 1;
+    for (shape) |dim| size *= dim;
+    return size;
+}
+
+/// An array of the given shape holding each position's row-major index.
+fn indices(a: std.mem.Allocator, shape: []const usize) !Value {
+    const data = try a.alloc(f64, cellSize(shape));
+    for (data, 0..) |*item, i| item.* = @floatFromInt(i);
+    return .{ .data = data, .shape = shape };
 }
 
 pub fn not_eq(a: std.mem.Allocator, x: Value, y: Value) !Value {
