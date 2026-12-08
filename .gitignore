@@ -9,4 +9,5 @@ aoc26/*.html
 aoc26/.aoc-session
 aoc26/*.ua
 aoc26/*.py
+aoc26/*.md
 .anathamecache/
