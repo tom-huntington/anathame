@@ -375,6 +375,9 @@ pub fn debugshape(_: std.mem.Allocator, x: Value, _: Value) !Value {
     return x;
 }
 
+/// Print a value's shape and return it unchanged.
+pub const @"debug.shape" = debugshape;
+
 /// Print rows as Unicode strings and return the original numeric value.
 pub fn @"debug.str"(a: std.mem.Allocator, x: Value, _: Value) !Value {
     try @import("../logging.zig").printArguments(a, x, null, .strings, null);
