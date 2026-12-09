@@ -819,55 +819,65 @@ pub fn stencil(memory: *ReservedBumpAllocator, x: Value, y: Value, st: @FieldTyp
     return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{count}, output_shape.? }) };
 }
 
-/// Overlap-add, the inverse of `Stencil`: an array of shape `{n1..nd, w1..wd}` holds a window of shape
-/// `{w1..wd}` at each position `{i1..id}`, and the result of shape `{n1+w1-1 .. nd+wd-1}` folds the
-/// elements that land on each cell left to right, in the order of the windows: `Overlap mul` on `[2_3 5_7]` is `[2 15 7]`.
-pub fn overlap(memory: *ReservedBumpAllocator, x: Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
+/// Overlap-add, the inverse of `Stencil`, for windows of `dimensions` axes (`Overlap.vec` 1, `Overlap.mat` 2).
+/// The trailing `2d` axes `{n1..nd, w1..wd}` hold a window of shape `{w1..wd}` at each position `{i1..id}`;
+/// the result `{n1+w1-1 .. nd+wd-1}` folds the elements that land on each cell left to right, in the order of
+/// the windows: `Overlap.vec mul` on `[2_3 5_7]` is `[2 15 7]`. Leading axes are a frame.
+pub fn overlap(memory: *ReservedBumpAllocator, x: Value, function: *const @import("../parser.zig").Instruction, dimensions: usize) anyerror!Value {
     if (functionArity(function.*) != 2) return error.WrongNumberOfArguments;
-    if (x.tuple != null or x.shape.len == 0 or x.shape.len % 2 != 0) return error.ExpectedArray;
+    if (x.tuple != null or x.shape.len < 2 * dimensions) return error.ExpectedArray;
     const a = memory.allocator();
-    const d = x.shape.len / 2;
-    const counts = x.shape[0..d];
-    const widths = x.shape[d..];
-    const shape = try a.alloc(usize, d);
+    const d = dimensions;
+    const frame = x.shape[0 .. x.shape.len - 2 * d];
+    const counts = x.shape[frame.len..][0..d];
+    const widths = x.shape[frame.len + d ..];
+    const cell_shape = try a.alloc(usize, d);
     var empty = false;
     for (counts, widths) |n, w| empty = empty or n == 0 or w == 0;
-    for (shape, counts, widths) |*s, n, w| s.* = if (empty) 0 else n + w - 1;
-    var total: usize = 1;
-    for (shape) |s| total = try std.math.mul(usize, total, s);
-    const data = try a.alloc(f64, total);
-    const filled = try a.alloc(bool, total);
+    for (cell_shape, counts, widths) |*s, n, w| s.* = if (empty) 0 else n + w - 1;
+    var frame_count: usize = 1;
+    for (frame) |f| frame_count = try std.math.mul(usize, frame_count, f);
+    var input_len: usize = 1;
+    for (x.shape[frame.len..]) |s| input_len = try std.math.mul(usize, input_len, s);
+    var output_len: usize = 1;
+    for (cell_shape) |s| output_len = try std.math.mul(usize, output_len, s);
+    const data = try a.alloc(f64, try std.math.mul(usize, frame_count, output_len));
+    const filled = try a.alloc(bool, data.len);
     @memset(filled, false);
     // Odometers over the window position and the offset within the window.
     const position = try a.alloc(usize, d);
     const offset = try a.alloc(usize, d);
-    @memset(position, 0);
-    @memset(offset, 0);
-    for (x.data) |element| {
-        var cell: usize = 0;
-        for (shape, position, offset) |s, p, o| cell = cell * s + p + o;
-        if (filled[cell]) {
-            const checkpoint = memory.checkpoint();
-            const acc: Value = .{ .data = data[cell..][0..1] };
-            const next: Value = .{ .data = (&element)[0..1] };
-            const result = try evaluateScope(memory, &.{function.*}, acc, next);
-            if (result.tuple != null or result.shape.len != 0 or result.data.len != 1) return shapeMismatch("scalar result required in " ++ @src().fn_name, &.{ acc, result });
-            data[cell] = result.data[0];
-            memory.restore(checkpoint);
-        } else {
-            data[cell] = element;
-            filled[cell] = true;
-        }
-        var axis = 2 * d;
-        while (axis > 0) {
-            axis -= 1;
-            const digit = if (axis < d) &position[axis] else &offset[axis - d];
-            digit.* += 1;
-            if (digit.* < x.shape[axis]) break;
-            digit.* = 0;
+    for (0..frame_count) |f| {
+        const out = data[f * output_len ..][0..output_len];
+        const set = filled[f * output_len ..][0..output_len];
+        @memset(position, 0);
+        @memset(offset, 0);
+        for (x.data[f * input_len ..][0..input_len]) |element| {
+            var cell: usize = 0;
+            for (cell_shape, position, offset) |s, p, o| cell = cell * s + p + o;
+            if (set[cell]) {
+                const checkpoint = memory.checkpoint();
+                const acc: Value = .{ .data = out[cell..][0..1] };
+                const next: Value = .{ .data = (&element)[0..1] };
+                const result = try evaluateScope(memory, &.{function.*}, acc, next);
+                if (result.tuple != null or result.shape.len != 0 or result.data.len != 1) return shapeMismatch("scalar result required in " ++ @src().fn_name, &.{ acc, result });
+                out[cell] = result.data[0];
+                memory.restore(checkpoint);
+            } else {
+                out[cell] = element;
+                set[cell] = true;
+            }
+            var axis = 2 * d;
+            while (axis > 0) {
+                axis -= 1;
+                const digit = if (axis < d) &position[axis] else &offset[axis - d];
+                digit.* += 1;
+                if (digit.* < (if (axis < d) counts[axis] else widths[axis - d])) break;
+                digit.* = 0;
+            }
         }
     }
-    return .{ .data = data, .shape = shape };
+    return .{ .data = data, .shape = try std.mem.concat(a, usize, &.{ frame, cell_shape }) };
 }
 
 fn natural(n: f64) !usize {

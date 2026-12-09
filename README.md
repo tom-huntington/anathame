@@ -92,10 +92,10 @@ so ragged results are joined too: `Flatmap iota` on `[1 2 3]` is `[0 0 1 0 1 2]`
 so a matrix result among vector results is split into its rows.
 
 No raw loops. `Reduce` is Haskell's foldl1, `Partials` is scanl1.
-`Overlap f` is a generic overlap-add, the inverse of `Stencil`: an array of rank 2d holds a window of shape `{w1..wd}` (the last d axes)
-at each position `{i1..id}` (the first d axes). The result has shape `{n1+w1-1 .. nd+wd-1}`, and the elements that land on one cell
-are folded left to right with `f`, in the order of the windows: `Overlap mul` on `[2_3 5_7]` is `[2 15 7]`, and `Overlap add` on
-shape `{2,2,2,2}` of ones is `[1_2_1 2_4_2 1_2_1]`.
+`Overlap.vec f` and `Overlap.mat f` are a generic overlap-add, the inverse of `Stencil`, for 1D and 2D windows; a bare `Overlap` is an error.
+The trailing axes `{n,w}` (`.vec`) or `{n,m,h,w}` (`.mat`) hold a window of shape `{w}` or `{h,w}` at each position, and the result has shape
+`{n+w-1}` or `{n+h-1,m+w-1}`. The elements that land on one cell are folded left to right with `f`, in the order of the windows, and leading axes are a frame:
+`Overlap.vec mul` on `[2_3 5_7]` is `[2 15 7]`, and `Overlap.mat add` on shape `{2,2,2,2}` of ones is `[1_2_1 2_4_2 1_2_1]`.
 Empty arrays for Monoids are supported. The binary monoids `and` `or` short circuit. 
 `Scan` and `Fold` return a binary function that takes a seed.
 One cannot do without `Mapaccum`, signature `(a -> b -> (a,c)) -> a -> [b] -> [c]`.

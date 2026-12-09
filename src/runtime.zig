@@ -463,7 +463,7 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             const temporary = if (instruction == .reduce)
                 try hofs.reduce(memory, first_argument, null, instruction.reduce)
             else if (instruction == .overlap)
-                try hofs.overlap(memory, first_argument, instruction.overlap)
+                try hofs.overlap(memory, first_argument, instruction.overlap.function, instruction.overlap.dimensions)
             else if (instruction == .fold)
                 try hofs.reduce(memory, first_argument, second_argument, instruction.fold)
             else
