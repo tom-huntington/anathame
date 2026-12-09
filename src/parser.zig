@@ -143,7 +143,11 @@ pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
             break;
         }
         if (!validDefinitionName(name) or @import("primitives.zig").known(name) or
-            std.mem.eql(u8, name, "tup")) return error.InvalidFunctionName;
+            std.mem.eql(u8, name, "tup"))
+        {
+            std.debug.print("Invalid function name '{s}'\n", .{name});
+            return error.InvalidFunctionName;
+        }
         if (names.contains(name)) return error.DuplicateFunctionName;
         if (from_env) {
             try names.put(a, name, .{ .literal = try environmentLiteral(a, name) });
@@ -1801,7 +1805,10 @@ fn patternAtom(a: std.mem.Allocator, lexer: *Lexer, names: *std.StringHashMapUnm
         }
         return .{ .items = try items.toOwnedSlice(a) };
     }
-    if (!validName(token)) return error.InvalidFunctionName;
+    if (!validName(token)) {
+        std.debug.print("Invalid parameter name '{s}'\n", .{token});
+        return error.InvalidFunctionName;
+    }
     if (names.contains(token) or @import("primitives.zig").known(token) or
         std.mem.eql(u8, token, "tup")) return shadowed(token);
     try names.put(a, token, .{ .variable = token });
