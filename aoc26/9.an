@@ -3,7 +3,7 @@ maske = mul,[0_1_0 1_0_1 0_1_0]
 
 stamp =\ base,2 pad,[4],0 Each mul,[0 1 0] Overlap,[2] add reshape,[3 3]
 
-off =\ indexin^"...J.L|..-7.F..#"
+off =\ indexin^"...F.7|..-L.J..#"
 on =\ off \ sub^15 |φ sign mul
 
 
@@ -15,7 +15,7 @@ multiplier =\ shape iota Unc {λ λ 1 + 𝕩 + 1000*𝕪}
 unstamp =\ deshape.mat drop,1 stride,2 antibase,2
 score =\ unstamp basee \ multiplier |𝓈 mul
 
-\ lines pad,[1_1 1_1],@# debug.str \ on |φ off couple.mat Each stamp Repeat,∞ combine first.block pad,[-1_-1 -1_-1],@ debug  score total
+\ lines pad,[1_1 1_1],@# debug.str \ on |φ off couple.mat Each stamp Repeat,∞ combine first.block pad,[-1_-1 -1_-1],@ score total
 
 # std imports
 # total = \ deshape sum
