@@ -824,10 +824,11 @@ pub fn stencil(memory: *ReservedBumpAllocator, x: Value, y: Value, st: @FieldTyp
     return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{count}, output_shape.? }) };
 }
 
-/// Multidimensional windows, as in uiua: `y` is a vector of `d` sizes `[w1..wd]` (stride 1),
+/// Multidimensional windows, the inverse of `Overlap`: `y` is a vector of `d` sizes `[w1..wd]` (stride 1),
 /// or a matrix `[sizes strides]` of shape `{1,d}` or `{2,d}` (strides default to the sizes).
-/// Windows span the leading `d` axes of `x`; the result is `{n1..nd}` ++ the shape of `f` on a window
-/// of shape `{w1..wd}` ++ the trailing axes of `x`, where `ni = (xi - wi) / si + 1`.
+/// Windows span the trailing `d` axes of `x`, and leading axes are a frame: the result is
+/// frame ++ `{n1..nd}` ++ the shape of `f` on a window `{w1..wd}`, where `ni = (xi - wi) / si + 1`.
+/// `Stencil,[3_3 2_2] id` on shape `{2,13,13}` is shape `{2,6,6,3,3}`.
 fn stencilWindows(memory: *ReservedBumpAllocator, x: Value, y: Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
     const d = y.shape[y.shape.len - 1];
     const size_rows: usize = if (y.shape.len == 2) y.shape[0] else 0;
@@ -842,72 +843,77 @@ fn stencilWindows(memory: *ReservedBumpAllocator, x: Value, y: Value, function: 
         s.* = if (size_rows == 2) natural(y.data[d + i]) catch return error.InvalidStride else if (size_rows == 1) w.* else 1;
         if (s.* == 0) return error.InvalidStride;
     }
+    const frame = x.shape[0 .. x.shape.len - d];
+    const axes = x.shape[frame.len..];
+    var frame_count: usize = 1;
+    for (frame) |f| frame_count = try std.math.mul(usize, frame_count, f);
+    var cell_len: usize = 1;
+    for (axes) |n| cell_len = try std.math.mul(usize, cell_len, n);
     const counts = try a.alloc(usize, d);
     var window_count: usize = 1;
-    for (counts, sizes, strides, x.shape[0..d]) |*n, w, s, len| {
+    for (counts, sizes, strides, axes) |*n, w, s, len| {
         n.* = if (w > len) 0 else (len - w) / s + 1;
         window_count = try std.math.mul(usize, window_count, n.*);
     }
-    const trailing = x.shape[d..];
-    var cell_len: usize = 1;
-    for (trailing) |t| cell_len = try std.math.mul(usize, cell_len, t);
-    const window_shape = try std.mem.concat(a, usize, &.{ sizes, trailing });
-    var window_len: usize = cell_len;
+    var window_len: usize = 1;
     for (sizes) |w| window_len = try std.math.mul(usize, window_len, w);
-    // Row-major element strides of the leading `d` axes of `x`.
+    // Row-major element strides of the window axes within one frame cell.
     const axis_strides = try a.alloc(usize, d);
-    var acc: usize = cell_len;
+    var acc: usize = 1;
     var axis = d;
     while (axis > 0) {
         axis -= 1;
         axis_strides[axis] = acc;
-        acc *= x.shape[axis];
+        acc *= axes[axis];
     }
     const window = try a.alloc(f64, window_len);
     const position = try a.alloc(usize, d);
     const offset = try a.alloc(usize, d);
-    @memset(position, 0);
     var data: std.ArrayList(f64) = .empty;
     var output_shape: ?[]const usize = null;
-    for (0..window_count) |_| {
-        // Gather the window at `position`, one trailing cell at a time.
-        @memset(offset, 0);
-        var cell: usize = 0;
-        while (cell * cell_len < window_len) : (cell += 1) {
-            var start: usize = 0;
-            for (position, offset, strides, axis_strides) |p, o, s, e| start += (p * s + o) * e;
-            @memcpy(window[cell * cell_len ..][0..cell_len], x.data[start..][0..cell_len]);
+    for (0..frame_count) |f| {
+        const cell = x.data[f * cell_len ..][0..cell_len];
+        @memset(position, 0);
+        for (0..window_count) |_| {
+            @memset(offset, 0);
+            for (window) |*element| {
+                var index: usize = 0;
+                for (position, offset, strides, axis_strides) |p, o, s, e| index += (p * s + o) * e;
+                element.* = cell[index];
+                var i = d;
+                while (i > 0) {
+                    i -= 1;
+                    offset[i] += 1;
+                    if (offset[i] < sizes[i]) break;
+                    offset[i] = 0;
+                }
+            }
+            const argument: Value = .{ .data = window, .shape = sizes };
+            const result = try evaluateScope(memory, &.{function.*}, argument, argument);
+            if (result.tuple != null) return error.ExpectedArray;
+            if (output_shape) |shape| {
+                if (!std.mem.eql(usize, shape, result.shape)) return shapeMismatch(@src().fn_name, &.{ firstResult(data.items, shape), result });
+            }
+            if (output_shape == null) output_shape = try a.dupe(usize, result.shape);
+            try data.appendSlice(a, result.data);
             var i = d;
             while (i > 0) {
                 i -= 1;
-                offset[i] += 1;
-                if (offset[i] < sizes[i]) break;
-                offset[i] = 0;
+                position[i] += 1;
+                if (position[i] < counts[i]) break;
+                position[i] = 0;
             }
-        }
-        const result = try evaluateScope(memory, &.{function.*}, .{ .data = window, .shape = window_shape }, .{ .data = window, .shape = window_shape });
-        if (result.tuple != null) return error.ExpectedArray;
-        if (output_shape) |shape| {
-            if (!std.mem.eql(usize, shape, result.shape)) return shapeMismatch(@src().fn_name, &.{ firstResult(data.items, shape), result });
-        }
-        if (output_shape == null) output_shape = try a.dupe(usize, result.shape);
-        try data.appendSlice(a, result.data);
-        var i = d;
-        while (i > 0) {
-            i -= 1;
-            position[i] += 1;
-            if (position[i] < counts[i]) break;
-            position[i] = 0;
         }
     }
     // Infer the result shape on a prototype window for empty output.
     if (output_shape == null) {
         @memset(window, 0);
-        const result = try evaluateScope(memory, &.{function.*}, .{ .data = window, .shape = window_shape }, .{ .data = window, .shape = window_shape });
+        const argument: Value = .{ .data = window, .shape = sizes };
+        const result = try evaluateScope(memory, &.{function.*}, argument, argument);
         if (result.tuple != null) return error.ExpectedArray;
         output_shape = result.shape;
     }
-    return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ counts, output_shape.? }) };
+    return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ frame, counts, output_shape.? }) };
 }
 
 /// Overlap-add, the inverse of `Stencil`. `y` is a vector of `d` positive strides, one per window axis.
