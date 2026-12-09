@@ -92,6 +92,8 @@ so ragged results are joined too: `Flatmap iota` on `[1 2 3]` is `[0 0 1 0 1 2]`
 so a matrix result among vector results is split into its rows.
 
 No raw loops. `Reduce` is Haskell's foldl1, `Partials` is scanl1.
+`Stencil,n f` applies `f` to each window of `n` rows (a dyadic `f` takes adjacent rows). As in uiua, the size may be a vector `[h w]` of window sizes over the leading axes (stride 1),
+or a matrix `[sizes strides]`: `Stencil,[3_3 2_2] id` on shape `{5,7}` is shape `{2,3,3,3}`; a one-row matrix `[[h w]]` uses the sizes as the strides (chunking).
 `Overlap f` is a generic overlap-add, the inverse of `Stencil`. It is dyadic: its second argument is a vector of strides, one per window axis,
 so `[s]` overlaps 1D windows and `[s t]` 2D windows (more stride axes than the windows have is `NotImplemented`).
 The trailing axes `{n,w}` or `{n,m,h,w}` hold a window of shape `{w}` or `{h,w}` at each position `i` or `{i,j}`, placed at `i*s` or `{i*s,j*t}`;
