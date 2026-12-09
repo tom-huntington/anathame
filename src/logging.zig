@@ -1,11 +1,12 @@
 const std = @import("std");
 const Value = @import("runtime.zig").Value;
+const Mode = @import("display.zig").Mode;
 
 pub fn printResult(a: std.mem.Allocator, result: Value) !void {
-    try printArguments(a, result, null, false, "result:\n");
+    try printArguments(a, result, null, .numbers, "result:\n");
 }
 
-pub fn printArguments(a: std.mem.Allocator, x: Value, y: ?Value, strings: bool, prefix: ?[]const u8) !void {
+pub fn printArguments(a: std.mem.Allocator, x: Value, y: ?Value, mode: Mode, prefix: ?[]const u8) !void {
     // Grid formatting allocates per-cell strings and layout buffers. None of
     // these may outlive logging, even when formatting exhausts the reservation.
     const memory = @import("reserved_bump_allocator.zig").ReservedBumpAllocator.fromAllocator(a);
@@ -15,7 +16,7 @@ pub fn printArguments(a: std.mem.Allocator, x: Value, y: ?Value, strings: bool, 
     defer arena.deinit();
     var text: std.Io.Writer.Allocating = .init(arena.allocator());
     defer text.deinit();
-    formatArguments(arena.allocator(), &text.writer, x, y, strings, prefix) catch |err| switch (err) {
+    formatArguments(arena.allocator(), &text.writer, x, y, mode, prefix) catch |err| switch (err) {
         // The only writer here is Allocating: WriteFailed means buffer OOM.
         error.OutOfMemory, error.WriteFailed => {
             try writeText("Value was not displayed due to not enough memory.\n");
@@ -26,15 +27,20 @@ pub fn printArguments(a: std.mem.Allocator, x: Value, y: ?Value, strings: bool, 
     try writeText(text.written());
 }
 
-fn formatArguments(a: std.mem.Allocator, writer: *std.Io.Writer, x: Value, y: ?Value, strings: bool, prefix: ?[]const u8) !void {
+fn formatArguments(a: std.mem.Allocator, writer: *std.Io.Writer, x: Value, y: ?Value, mode: Mode, prefix: ?[]const u8) !void {
     if (prefix) |label| try writer.writeAll(label);
     if (y != null) try writer.writeAll("left arg:\n");
-    if (strings) try @import("display.zig").writeString(a, writer, x) else try @import("runtime.zig").writeValueAlloc(a, writer, x);
+    try writeValue(a, writer, x, mode);
     if (y) |right| {
         try writer.writeAll("\nright arg:\n");
-        if (strings) try @import("display.zig").writeString(a, writer, right) else try @import("runtime.zig").writeValueAlloc(a, writer, right);
+        try writeValue(a, writer, right, mode);
     }
     try writer.writeAll("\n");
+}
+
+fn writeValue(a: std.mem.Allocator, writer: *std.Io.Writer, value: Value, mode: Mode) !void {
+    if (mode == .numbers) return @import("runtime.zig").writeValueAlloc(a, writer, value);
+    return @import("display.zig").writeMode(a, writer, value, mode);
 }
 
 fn writeText(text: []const u8) !void {

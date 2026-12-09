@@ -154,6 +154,7 @@ Supported types are f64 values, multidimensional f64 arrays, and tuples.
 Strings are f64 code points. `debug.str`, `Debug.str` will print them as strings.
 `Debug f` prints the arguments and result of `f`; `Debug.shape f` prints only their shapes; `Debug.str f` prints them as strings.
 `# Display.string` on a line of its own prints the program's results as strings, as `debug.str` does.
+Complex numbers are `re im` pairs along a trailing axis of length 2. `debug.complex` and `Debug.complex f` print them as Uiua does (`[1+2i 3-i ¯2.5i 4]`, with a `ℂ` marker when every element looks real: `[ℂ 1 2]`), and `# Display.complex` prints the program's results that way.
 `print` is dyadic: it prints its second argument as a string and returns its first, so `print,"msg"` logs `msg` and passes its argument through.
 `Print,"msg" f` prints `msg` each time it is called, then calls `f`.
 

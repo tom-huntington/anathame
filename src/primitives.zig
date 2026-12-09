@@ -46,7 +46,7 @@ pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "rise") or std.mem.eql(u8, name, "fall")) return 1;
     if (std.mem.eql(u8, name, "squeeze")) return 1;
     if (std.mem.eql(u8, name, "strip")) return 1;
-    if (std.mem.eql(u8, name, "debug") or std.mem.eql(u8, name, "debugshape") or std.mem.eql(u8, name, "debug.str")) return 1;
+    if (std.mem.eql(u8, name, "debug") or std.mem.eql(u8, name, "debugshape") or std.mem.eql(u8, name, "debug.str") or std.mem.eql(u8, name, "debug.complex")) return 1;
     if (std.mem.eql(u8, name, "not") or std.mem.eql(u8, name, "negate") or std.mem.eql(u8, name, "sign") or std.mem.eql(u8, name, "inv") or std.mem.eql(u8, name, "round") or std.mem.eql(u8, name, "ceil")) return 1;
     if (std.mem.eql(u8, name, "sort") or std.mem.eql(u8, name, "lexisort")) return 1;
     if (std.mem.eql(u8, name, "first") or std.mem.eql(u8, name, "second")) return 1;
@@ -62,7 +62,7 @@ pub fn arity(name: []const u8) ?usize {
         .{ "Tuples", {} },        .{ "TuplesWith", {} },      .{ "Stencil", {} },
         .{ "Table", {} },          .{ "Rows", {} },          .{ "Flip", {} },            .{ "Focus", {} },         .{ "Join", {} },
         .{ "Switchuiua", {} },     .{ "Sort.with", {} },     .{ "Unc", {} },             .{ "Unj", {} },             .{ "MapAccum", {} },
-        .{ "Debug", {} },            .{ "Debugshape", {} }, .{ "Debug.shape", {} }, .{ "Debug.str", {} }, .{ "Print", {} },.{ "ApplyUnder", {} },      .{ "Mapaccum", {} },
+        .{ "Debug", {} },            .{ "Debugshape", {} }, .{ "Debug.shape", {} }, .{ "Debug.str", {} }, .{ "Debug.complex", {} }, .{ "Print", {} },.{ "ApplyUnder", {} },      .{ "Mapaccum", {} },
         .{ "add", {} },            .{ "mul", {} },           .{ "multiply", {} },        .{ "sub", {} },
         .{ "subtract", {} },       .{ "and", {} },           .{ "or", {} },              .{ "div", {} },
         .{ "divide", {} },         .{ "mod", {} },           .{ "modulo", {} },          .{ "equals", {} },
@@ -338,6 +338,7 @@ pub const names = [_][]const u8{
     "Debugshape",
     "Debug.shape",
     "Debug.str",
+    "Debug.complex",
     "Print",
     "Repeat",
     "Repeat.check",

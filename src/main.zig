@@ -1,5 +1,6 @@
 const std = @import("std");
 const runtime = @import("anathame").runtime;
+const Mode = @import("anathame").display.Mode;
 pub fn main(init: std.process.Init) !void {
     @import("anathame").console.init();
 
@@ -51,29 +52,31 @@ pub fn main(init: std.process.Init) !void {
         runtime.expectOutput(a, values, args[args.len - 1]) catch |err| {
             std.debug.print("{s}\n", .{@errorName(err)});
             if (err == error.OutputMismatch) {
-                try writeOutput(&memory, init.io, values, "Actual output:\n", displayStrings(args[2]));
+                try writeOutput(&memory, init.io, values, "Actual output:\n", displayMode(args[2]));
             }
             std.process.exit(1);
         };
         return;
     }
-    try writeOutput(&memory, init.io, values, "", displayStrings(args[2]));
+    try writeOutput(&memory, init.io, values, "", displayMode(args[2]));
 }
 
-/// Whether the code has a `# Display.string` comment line, asking for the
-/// results to be printed as strings, as `debug.str` does.
-fn displayStrings(code: []const u8) bool {
+/// How to print the results: a `# Display.string` comment line prints them as
+/// strings, as `debug.str` does, and `# Display.complex` as complex numbers,
+/// as `debug.complex` does.
+fn displayMode(code: []const u8) Mode {
     var lines = std.mem.splitScalar(u8, code, '\n');
     while (lines.next()) |line| {
         const trimmed = std.mem.trim(u8, line, " \t\r");
         if (!std.mem.startsWith(u8, trimmed, "#")) continue;
         const comment = std.mem.trim(u8, trimmed[1..], " \t");
-        if (std.mem.eql(u8, comment, "Display.string") or std.mem.eql(u8, comment, "Display.string!")) return true;
+        if (std.mem.eql(u8, comment, "Display.string") or std.mem.eql(u8, comment, "Display.string!")) return .strings;
+        if (std.mem.eql(u8, comment, "Display.complex") or std.mem.eql(u8, comment, "Display.complex!")) return .complex;
     }
-    return false;
+    return .numbers;
 }
 
-fn writeOutput(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, values: []const runtime.Value, prefix: []const u8, strings: bool) !void {
+fn writeOutput(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, values: []const runtime.Value, prefix: []const u8, mode: Mode) !void {
     var buffer: [4096]u8 = undefined;
     var output = std.Io.File.Writer.initStreaming(.stdout(), io, &buffer);
     try output.interface.writeAll(prefix);
@@ -83,10 +86,10 @@ fn writeOutput(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, v
         defer memory.restore(checkpoint);
         var text: std.Io.Writer.Allocating = .init(memory.allocator());
         defer text.deinit();
-        if (strings)
-            try @import("anathame").display.writeString(memory.allocator(), &text.writer, v)
+        if (mode == .numbers)
+            try runtime.writeValueAlloc(memory.allocator(), &text.writer, v)
         else
-            try runtime.writeValueAlloc(memory.allocator(), &text.writer, v);
+            try @import("anathame").display.writeMode(memory.allocator(), &text.writer, v, mode);
         try @import("anathame").console.write(&output.interface, text.written());
     }
     try output.interface.writeAll("\n");
@@ -229,7 +232,7 @@ fn runOnce(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, optio
         if (@errorReturnTrace()) |trace| std.debug.dumpErrorReturnTrace(trace);
         std.process.exit(1);
     };
-    try writeOutput(memory, io, result, "", displayStrings(code));
+    try writeOutput(memory, io, result, "", displayMode(code));
 }
 
 /// Reads an `@path` input file, refusing one with a carriage return: a CRLF file

@@ -365,7 +365,7 @@ pub fn squeeze(a: std.mem.Allocator, x: Value, _: Value) !Value {
 
 /// Print a value and return it unchanged.
 pub fn debug(a: std.mem.Allocator, x: Value, _: Value) !Value {
-    try @import("../logging.zig").printArguments(a, x, null, false, null);
+    try @import("../logging.zig").printArguments(a, x, null, .numbers, null);
     return x;
 }
 
@@ -377,13 +377,19 @@ pub fn debugshape(_: std.mem.Allocator, x: Value, _: Value) !Value {
 
 /// Print rows as Unicode strings and return the original numeric value.
 pub fn @"debug.str"(a: std.mem.Allocator, x: Value, _: Value) !Value {
-    try @import("../logging.zig").printArguments(a, x, null, true, null);
+    try @import("../logging.zig").printArguments(a, x, null, .strings, null);
+    return x;
+}
+
+/// Print the trailing `re im` pairs as complex numbers and return the original value.
+pub fn @"debug.complex"(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    try @import("../logging.zig").printArguments(a, x, null, .complex, null);
     return x;
 }
 
 /// Print the second argument as a Unicode string and return the first unchanged.
 pub fn print(a: std.mem.Allocator, x: Value, message: Value) !Value {
-    try @import("../logging.zig").printArguments(a, message, null, true, null);
+    try @import("../logging.zig").printArguments(a, message, null, .strings, null);
     return x;
 }
 

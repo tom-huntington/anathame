@@ -309,28 +309,32 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             continue;
         }
         if (instruction == .print) {
-            try @import("logging.zig").printArguments(memory.allocator(), instruction.print.message, null, true, null);
+            try @import("logging.zig").printArguments(memory.allocator(), instruction.print.message, null, .strings, null);
             const temporary = try evaluateScope(memory, &.{instruction.print.function.*}, first_argument, second_argument);
             result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
             first_function = false;
             retain_x = false;
             continue;
         }
-        if (instruction == .debug or instruction == .debugshape or instruction == .debugstr) {
+        if (instruction == .debug or instruction == .debugshape or instruction == .debugstr or instruction == .debugcomplex) {
             const shapes = instruction == .debugshape;
-            const strings = instruction == .debugstr;
+            const mode: @import("display.zig").Mode = switch (instruction) {
+                .debugstr => .strings,
+                .debugcomplex => .complex,
+                else => .numbers,
+            };
             const function = switch (instruction) {
-                .debugshape, .debugstr, .debug => |f| f.*,
+                .debugshape, .debugstr, .debugcomplex, .debug => |f| f.*,
                 else => unreachable,
             };
             if (shapes) {
                 try @import("logging.zig").printShapes(first_argument, if (functionArity(function) == 2) second_argument else null, null);
             } else {
                 const dyadic = functionArity(function) == 2;
-                try @import("logging.zig").printArguments(memory.allocator(), first_argument, if (dyadic) second_argument else null, strings, if (dyadic) null else "input:\n");
+                try @import("logging.zig").printArguments(memory.allocator(), first_argument, if (dyadic) second_argument else null, mode, if (dyadic) null else "input:\n");
             }
             const temporary = try evaluateScope(memory, &.{function}, first_argument, second_argument);
-            if (shapes) try @import("logging.zig").printShapes(temporary, null, "result:\n") else try @import("logging.zig").printArguments(memory.allocator(), temporary, null, strings, "result:\n");
+            if (shapes) try @import("logging.zig").printShapes(temporary, null, "result:\n") else try @import("logging.zig").printArguments(memory.allocator(), temporary, null, mode, "result:\n");
             result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
             first_function = false;
             retain_x = false;
@@ -599,7 +603,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .primitive => |name| @import("primitives.zig").arity(name),
         .pad, .reshape_fill, .pick_or, .each_fill, .each_dyadic => 2,
         .partial, .applied, .dynamic_applied => 1,
-        .debug, .debugshape, .debugstr => |f| functionArity(f.*),
+        .debug, .debugshape, .debugstr, .debugcomplex => |f| functionArity(f.*),
         .print => |p| functionArity(p.function.*),
         .diskcache => |d| functionArity(d.function.*),
         .under => |u| functionArity(u.function.*),
