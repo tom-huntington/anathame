@@ -149,6 +149,7 @@ An index of rank 2 gives a `start end` range for every axis (one row per axis, e
 
 `take,n` and `drop,n` work on each trailing vector (on a tuple, its elements); a negative `n` counts from the end: `take,2` on `[1_2_3 4_5_6]` is `[1_2 4_5]`.
 `take.vec` and `drop.vec` work on the vectors along the preceding axis, and `take.block` and `drop.block` on the leading axis.
+`reverse.vec` reverses the order of the vectors along the preceding axis, and `reverse.block` reverses the leading axis: `reverse.block` on `[1_2 3_4]` is `[3_4 1_2]`.
 
 `Unc` is uncurry. `Uny` is the unsnoc version. `Unj` (unjoin) is `Unc` without squeezing: both parts keep the split axis, so `Unj.vec` on shape `{n,2,2}` gives two arrays of shape `{n,1,2}`. `Self` is the W combinator.  `Flip` reverses arguments of dyadic function.
 

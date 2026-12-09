@@ -856,6 +856,8 @@ fn componentOperation(memory: *ReservedBumpAllocator, c: @FieldType(@import("par
     }
     if (c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "sort"))
         return @import("builtins/axis_polymorphic.zig").sortComponents(memory.allocator(), x, dimensions);
+    if (c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "reverse"))
+        return @import("builtins/axis_polymorphic.zig").reverseComponents(memory.allocator(), x, dimensions);
     if (c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "deduplicate"))
         return @import("builtins/axis_polymorphic.zig").deduplicateComponents(memory.allocator(), x, dimensions);
     if (c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "all_equal"))

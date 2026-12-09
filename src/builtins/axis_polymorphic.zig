@@ -224,6 +224,25 @@ pub fn reverse(a: std.mem.Allocator, x: Value, _: Value) !Value {
     return .{ .data = data, .shape = x.shape };
 }
 
+/// Reverse the cells along the axis preceding the selected component dimensions.
+pub fn reverseComponents(a: std.mem.Allocator, x: Value, dimensions: usize) !Value {
+    if (x.tuple != null) return error.ExpectedArray;
+    if (dimensions >= x.shape.len) return error.InvalidAxis;
+    const axis = x.shape.len - dimensions - 1;
+    const width = x.shape[axis];
+    var cell_size: usize = 1;
+    for (x.shape[axis + 1 ..]) |dim| cell_size = try std.math.mul(usize, cell_size, dim);
+    const data = try a.alloc(f64, x.data.len);
+    const group_size = width * cell_size;
+    var offset: usize = 0;
+    while (offset < data.len) : (offset += group_size) {
+        for (0..width) |i| {
+            @memcpy(data[offset + i * cell_size ..][0..cell_size], x.data[offset + (width - 1 - i) * cell_size ..][0..cell_size]);
+        }
+    }
+    return .{ .data = data, .shape = x.shape };
+}
+
 /// Whether every element of each trailing-axis vector is the same; scalars and
 /// vectors of length 0 or 1 are all equal.
 pub fn all_equal(a: std.mem.Allocator, x: Value, _: Value) !Value {
