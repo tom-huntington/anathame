@@ -537,7 +537,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             const filled_name: ?[]const u8 = if (previous.* == .primitive and isFilledTriadic(previous.primitive)) previous.primitive else null;
             if (filled_name == null and @import("runtime.zig").functionArity(previous.*) != 2) return error.WrongNumberOfArguments;
             const argument = (try lexer.next()) orelse return error.ExpectedLiteral;
-            const parsed_argument = (try valueExpression(a, lexer, argument, names, 0)) orelse return error.ExpectedLiteral;
+            const parsed_argument = (try valueExpression(a, lexer, argument, names, caret_argument)) orelse return error.ExpectedLiteral;
             if (filled_name) |name| {
                 const separator = try lexer.next();
                 if (separator == null or !std.mem.eql(u8, separator.?, ",")) {
@@ -589,7 +589,11 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             if (is_filled) {
                 const fill = try a.create(Instruction);
                 fill.* = parsed_argument;
+                const last = try nextCommaArgument(a, lexer, names);
+                if (last) |value| fill.* = value;
                 previous.* = filledTriadic(name, fill);
+                // `f,a,b` is x -> f(x, a, b): with a second `,`, the first argument is the middle one.
+                if (last != null) try bindMiddle(a, previous, parsed_argument);
                 continue;
             }
             const function = try a.create(Instruction);
@@ -1534,10 +1538,16 @@ fn foldValue(a: std.mem.Allocator, value: Instruction) anyerror!Instruction {
     return .{ .literal = folded };
 }
 
-fn valueExpression(a: std.mem.Allocator, lexer: *Lexer, token: []const u8, names: *const std.StringHashMapUnmanaged(Instruction), minimum: u8) anyerror!?Instruction {
+/// Passed as `minimum` for the argument of `f^v`: a following `^` binds the next argument
+/// (`f^a^b` is x -> f(a, b, x)) instead of raising to a power, so a power there needs parentheses.
+const caret_argument: u8 = 0xff;
+
+fn valueExpression(a: std.mem.Allocator, lexer: *Lexer, token: []const u8, names: *const std.StringHashMapUnmanaged(Instruction), requested_minimum: u8) anyerror!?Instruction {
+    const stop_at_power = requested_minimum == caret_argument;
+    const minimum: u8 = if (stop_at_power) 0 else requested_minimum;
     var left: Instruction = blk: {
         // As in Python, `^` binds tighter than a leading minus: `-2^2` is `-(2^2)`.
-        const signed_base = token.len > 1 and token[0] == '-' and next_is_power: {
+        const signed_base = !stop_at_power and token.len > 1 and token[0] == '-' and next_is_power: {
             var look = lexer.*;
             const op = (try look.next()) orelse break :next_is_power false;
             break :next_is_power std.mem.eql(u8, op, "^");
@@ -1629,7 +1639,7 @@ fn valueExpression(a: std.mem.Allocator, lexer: *Lexer, token: []const u8, names
         // A signed numeric token immediately following an atom is subtraction.
         const signed = adjacent and op.len > 1 and op[0] == '-' and op[1] != '>';
         const rank: u8 = if (signed) 5 else precedence;
-        if (rank == 0 or rank < minimum) {
+        if (rank == 0 or rank < minimum or (stop_at_power and precedence == 7)) {
             lexer.offset = offset;
             break;
         }
@@ -1856,10 +1866,34 @@ fn filledTriadic(name: []const u8, fill: *const Instruction) Instruction {
 fn bindTriadic(a: std.mem.Allocator, lexer: *Lexer, names: *const std.StringHashMapUnmanaged(Instruction), previous: *Instruction, leading: bool) !void {
     const token = (try lexer.next()) orelse return error.ExpectedLiteral;
     const argument = try a.create(Instruction);
-    argument.* = (try valueExpression(a, lexer, token, names, 0)) orelse return error.ExpectedLiteral;
+    argument.* = (try valueExpression(a, lexer, token, names, if (leading) caret_argument else 0)) orelse return error.ExpectedLiteral;
+    const middle = argument.*;
+    const last = if (leading) null else try nextCommaArgument(a, lexer, names);
+    if (last) |value| argument.* = value;
     const function = try a.create(Instruction);
     function.* = previous.*;
     previous.* = .{ .triadic_applied = .{ .function = function, .argument = argument, .leading = leading } };
+    // `f,a,b` is x -> f(x, a, b): with a second `,`, the first argument is the middle one.
+    if (last != null) try bindMiddle(a, previous, middle);
+}
+
+// Parse the argument of a `,` that immediately follows, if there is one.
+fn nextCommaArgument(a: std.mem.Allocator, lexer: *Lexer, names: *const std.StringHashMapUnmanaged(Instruction)) !?Instruction {
+    var look = lexer.*;
+    const separator = (try look.next()) orelse return null;
+    if (!std.mem.eql(u8, separator, ",")) return null;
+    lexer.* = look;
+    const token = (try lexer.next()) orelse return error.ExpectedLiteral;
+    return (try valueExpression(a, lexer, token, names, 0)) orelse return error.ExpectedLiteral;
+}
+
+// Bind the second argument of the dyadic function at `previous`.
+fn bindMiddle(a: std.mem.Allocator, previous: *Instruction, middle: Instruction) !void {
+    const function = try a.create(Instruction);
+    function.* = previous.*;
+    const argument = try a.create(Instruction);
+    argument.* = middle;
+    previous.* = .{ .dynamic_applied = .{ .function = function, .argument = argument } };
 }
 
 // Recognize the head of a placeholder lambda at `token` and consume the rest of it.
