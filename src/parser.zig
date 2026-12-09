@@ -373,7 +373,7 @@ fn isClose(token: []const u8) bool {
 /// A function body without parameters is tacit: a bare value in it is an error.
 fn rejectLiterals(lexer: *const Lexer, function_start: usize, body: []const Instruction) !void {
     for (body) |instruction| if (instruction == .literal) {
-        std.debug.print("Unexpected value in the function body of '{s}': a body without parameters is a combination of functions.\nBind a value as an argument with `f,v` (second argument) or `f^v` (first argument).\nFunction: {s}\n", .{
+        std.debug.print("Combinator expects a list of functions but encountered a value in '{s}'.\nBind a value as an argument with `f,v` (second argument) or `f^v` (first argument).\nFunction: {s}\n", .{
             lexer.function_name orelse "<anonymous>",
             std.mem.trim(u8, lexer.source[function_start..lexer.offset], " \t\r\n"),
         });
