@@ -370,6 +370,17 @@ fn isClose(token: []const u8) bool {
     return std.mem.eql(u8, token, ")") or std.mem.eql(u8, token, "}") or std.mem.eql(u8, token, "]") or std.mem.eql(u8, token, "⟧");
 }
 
+/// A function body without parameters is tacit: a bare value in it is an error.
+fn rejectLiterals(lexer: *const Lexer, function_start: usize, body: []const Instruction) !void {
+    for (body) |instruction| if (instruction == .literal) {
+        std.debug.print("Unexpected value in the function body of '{s}': a body without parameters is a combination of functions.\nBind a value as an argument with `f,v` (second argument) or `f^v` (first argument).\nFunction: {s}\n", .{
+            lexer.function_name orelse "<anonymous>",
+            std.mem.trim(u8, lexer.source[function_start..lexer.offset], " \t\r\n"),
+        });
+        return error.ExpectedFunction;
+    };
+}
+
 fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: bool, root: bool, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror![]const Instruction {
     var result: std.ArrayList(Instruction) = .empty;
     // The source text of each item in `result`, so `Diskcache` can key on the code of its operand.
@@ -457,7 +468,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             var body = try sequence(a, lexer, end, is_implicit, false, &local_names);
             if (body.len == 0) return error.InvalidSyntax;
             if (curried) {
-                for (body) |instruction| if (instruction == .literal) return error.ExpectedFunction;
+                try rejectLiterals(lexer, function_start, body);
                 try validateCombinatorArity(body, body_arity);
                 body = try a.dupe(Instruction, &.{.{ .scope = .{ .arity = body_arity, .instructions = body } }});
             }
@@ -476,9 +487,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                     return error.ExpectedLiteral;
                 };
             }
-            if (parameters.len == 0) {
-                for (body) |instruction| if (instruction == .literal) return error.ExpectedFunction;
-            }
+            if (parameters.len == 0) try rejectLiterals(lexer, function_start, body);
             var arity: usize = if (monadic or placeholder_form == .value_x) 1 else 2;
             // A lambda returning a unary function consumes its remaining argument.
             // Keep the nested scope so its parameters and outer captures stay intact.
