@@ -709,7 +709,10 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         if (names.get(definition_name)) |function| {
             if (function == .scope and function.scope.macro_definition != null) {
                 const original = function.scope.macro_definition.?;
-                if (definition_dot != null and !sourceHasComponentPlaceholder(original.source)) return error.InvalidComponent;
+                if (definition_dot != null and !sourceHasComponentPlaceholder(original.source)) {
+                    reportAt(token, "InvalidComponent: `{s}` cannot take the component `{s}`: the definition of `{s}` has no `.comp` placeholder\n", .{ token, token[definition_dot.?..], definition_name });
+                    return error.InvalidComponent;
+                }
                 const specialized = try a.create(Macro);
                 specialized.* = original.*;
                 specialized.source = try substituteComponent(a, original.source, if (definition_dot) |dot| token[dot..] else "");
@@ -723,7 +726,10 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                     try result.append(a, selected);
                 }
             } else {
-                if (definition_dot != null) return error.InvalidComponent;
+                if (definition_dot != null) {
+                    reportAt(token, "InvalidComponent: `{s}` cannot take the component `{s}`: `{s}` is not a macro with a `.comp` placeholder\n", .{ token, token[definition_dot.?..], definition_name });
+                    return error.InvalidComponent;
+                }
                 if (isTriadic(function)) {
                     var look = lexer.*;
                     const next = try look.next();
