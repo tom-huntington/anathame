@@ -270,10 +270,13 @@ fn define(a: std.mem.Allocator, name: []const u8, source_body: []const u8, names
     // A single function of known arity, such as `sub,1` or `Stencil,2 Flip sub`, needs no scope;
     // a combination of functions does: `name =\ ...`.
     const definition: Instruction = if (is_function) blk: {
-        if (body.len != 1 or body[0] != .scope) return error.InvalidSyntax;
+        if (body.len != 1 or body[0] != .scope) {
+            reportAt(source_body, "Invalid definition of '{s}': `{s}` opens a scope, but the body is {d} items rather than one function.\nTo declare a combination of functions, open a scope for the whole body: `{s} =\\ ...` (monadic) or `{s} =\\\\ ...` (dyadic)\n", .{ name, declaration, body.len, name, name });
+            return error.InvalidSyntax;
+        }
         break :blk body[0];
     } else if (body.len == 1 and (body[0] == .literal or (body[0] == .scope and body[0].scope.default_arguments != null))) body[0] else (try singleFunction(a, body)) orelse {
-        std.debug.print("Invalid declaration for '{s}': expected a constant, a single function, or a combination of functions with an explicit arity.\nTo declare a unary function, write: {s} =\\ {s} ...\n", .{ name, name, declaration });
+        reportAt(source_body, "Invalid declaration for '{s}': expected a constant, a single function, or a combination of functions with an explicit arity.\nTo declare a unary function, write: {s} =\\ {s} ...\n", .{ name, name, declaration });
         return error.InvalidSyntax;
     };
     var named = definition;
