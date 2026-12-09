@@ -103,7 +103,7 @@ pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
     .{ "combinations", "\\lambda Tuples.comp,_y less" },
     .{ "all", "Fold,1 and" },
     .{ "any", "Fold,0 or" },
-    .{ "sum", "Fold,0 add" },
+    .{ "sum", "Fold.comp,0 add" },
     .{ "total", "\\ deshape sum" },
     .{ "product", "Reduce mul" },
     .{ "lines", "split,@\\n" },
@@ -117,6 +117,7 @@ pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
     .{ "sqrt", "power,0.5" },
     .{ "min_index", "\\Reduce.comp min |s indexin" },
     .{ "rank", "\\ shape length" },
+    .{ "window", "\\lambda Stencil,_y id" },
 });
 
 fn defineStd(a: std.mem.Allocator, name: []const u8, names: *std.StringHashMapUnmanaged(Instruction)) !void {
