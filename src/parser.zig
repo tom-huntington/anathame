@@ -127,7 +127,44 @@ fn defineStd(a: std.mem.Allocator, name: []const u8, names: *std.StringHashMapUn
     try define(a, name, body, names);
 }
 
+/// The outermost source being parsed, so errors can name the line they occurred on.
+var error_source: ?[]const u8 = null;
+/// Set once an ExpectedFunction has been reported, so enclosing bindings do not report it again.
+var expected_function_reported = false;
+
+/// Print `message`, then the line of `error_source` that `span` lies on with a caret under `span`.
+fn reportAt(span: []const u8, comptime message: []const u8, args: anytype) void {
+    const token = std.mem.trim(u8, span, " \t\r\n");
+    std.debug.print(message, args);
+    const source = error_source orelse return;
+    const base = @intFromPtr(source.ptr);
+    const at = @intFromPtr(token.ptr);
+    if (at < base or at + token.len > base + source.len) return;
+    const offset = at - base;
+    const line_start = if (std.mem.lastIndexOfScalar(u8, source[0..offset], '\n')) |n| n + 1 else 0;
+    const line_end = std.mem.indexOfScalarPos(u8, source, offset, '\n') orelse source.len;
+    const line = std.mem.trimEnd(u8, source[line_start..line_end], "\r");
+    const line_number = std.mem.count(u8, source[0..line_start], "\n") + 1;
+    const column = offset - line_start;
+    const width = @max(1, @min(token.len, line.len -| column));
+    std.debug.print("  {d} | {s}\n", .{ line_number, line });
+    const digits = std.math.log10_int(line_number) + 1;
+    for (0..digits + 2) |_| std.debug.print(" ", .{});
+    std.debug.print(" | ", .{});
+    for (0..column) |_| std.debug.print(" ", .{});
+    for (0..width) |_| std.debug.print("^", .{});
+    std.debug.print("\n", .{});
+}
+
 pub fn parse(a: std.mem.Allocator, source: []const u8) ![]const Instruction {
+    const outermost = error_source == null;
+    if (outermost) {
+        error_source = source;
+        expected_function_reported = false;
+    }
+    defer if (outermost) {
+        error_source = null;
+    };
     var lexer: Lexer = .{ .source = source };
     var names: std.StringHashMapUnmanaged(Instruction) = .empty;
     defer names.deinit(a);
@@ -767,7 +804,14 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         }
     }
     if (close != null and !implicit) return error.InvalidSyntax;
-    if (result.items.len > 0 and result.items[result.items.len - 1] == .combinator) return error.ExpectedFunction;
+    if (result.items.len > 0 and result.items[result.items.len - 1] == .combinator) {
+        if (spans.items.len == result.items.len) {
+            const span = spans.items[spans.items.len - 1];
+            reportAt(span, "ExpectedFunction: `{s}` has no function to its right\n", .{std.mem.trim(u8, span, " \t\r\n")});
+            expected_function_reported = true;
+        }
+        return error.ExpectedFunction;
+    }
     return bindFunctions(a, result.items, !root, spans.items);
 }
 
@@ -1003,6 +1047,20 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
 
 // Fold from the right after partial applications have been parsed.
 fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: bool, input_spans: ?[]const []const u8) anyerror![]const Instruction {
+    var binding: ?[]const u8 = null;
+    return bindFunctionsReporting(a, input, lift_scopes, input_spans, &binding) catch |err| {
+        if (err == error.ExpectedFunction and !expected_function_reported) {
+            expected_function_reported = true;
+            if (binding) |span| {
+                reportAt(span, "ExpectedFunction: `{s}` is missing a function operand\n", .{std.mem.trim(u8, span, " \t\r\n")});
+            } else std.debug.print("ExpectedFunction\n", .{});
+        }
+        return err;
+    };
+}
+
+/// `binding` holds the source of the item being bound, for error messages.
+fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift_scopes: bool, input_spans: ?[]const []const u8, binding: *?[]const u8) anyerror![]const Instruction {
     // Lift grouped function alternatives so subsequent functions compose with
     // each branch. Keep the outermost scope as the program arity declaration.
     var prepared: std.ArrayList(Instruction) = .empty;
@@ -1091,6 +1149,7 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
         while (starts.items.len < result.items.len) try starts.append(a, i);
     }) {
         i -= 1;
+        binding.* = if (spans) |s| s[i] else null;
         var instruction = instructions[i];
         if (instruction == .scope and instruction.scope.macro_definition != null) {
             const macro = instruction.scope.macro_definition.?;
