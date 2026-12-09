@@ -104,7 +104,7 @@ pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
     .{ "all", "Fold,1 and" },
     .{ "any", "Fold,0 or" },
     .{ "sum", "Fold,0 add" },
-    .{ "total", "\\ flatten sum" },
+    .{ "total", "\\ deshape sum" },
     .{ "product", "Reduce mul" },
     .{ "lines", "split,@\\n" },
     .{ "inc", "add,1" },

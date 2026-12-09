@@ -51,7 +51,7 @@ pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "sort") or std.mem.eql(u8, name, "lexisort")) return 1;
     if (std.mem.eql(u8, name, "first") or std.mem.eql(u8, name, "second")) return 1;
     if (std.mem.eql(u8, name, "transpose") or std.mem.eql(u8, name, "last.row") or std.mem.eql(u8, name, "pseudoinverse")) return 1;
-    if (std.mem.eql(u8, name, "reverse") or std.mem.eql(u8, name, "flatten")) return 1;
+    if (std.mem.eql(u8, name, "reverse") or std.mem.eql(u8, name, "deshape") or std.mem.eql(u8, name, "deshape.mat") or std.mem.eql(u8, name, "deshape.block") or std.mem.eql(u8, name, "deshape.cell")) return 1;
     if (std.mem.eql(u8, name, "base10") or std.mem.eql(u8, name, "antibase10")) return 1;
     if (std.mem.eql(u8, name, "ints") or std.mem.eql(u8, name, "ints2d") or std.mem.eql(u8, name, "digits") or std.mem.eql(u8, name, "digits2d")) return 1;
     if (std.mem.eql(u8, name, "Find") or std.mem.eql(u8, name, "Diskcache") or std.mem.eql(u8, name, "MapFold") or std.mem.eql(u8, name, "MapScan") or std.mem.eql(u8, name, "Each") or std.mem.eql(u8, name, "Flatmap") or std.mem.eql(u8, name, "Flatmap.tuple") or std.mem.eql(u8, name, "length") or std.mem.eql(u8, name, "iota") or std.mem.eql(u8, name, "Reduce") or std.mem.eql(u8, name, "Partials") or std.mem.eql(u8, name, "floor") or std.mem.eql(u8, name, "abs") or std.mem.eql(u8, name, "absolute value") or std.mem.eql(u8, name, "sq") or std.mem.eql(u8, name, "parse") or std.mem.eql(u8, name, "to_string") or std.mem.eql(u8, name, "uncons") or std.mem.eql(u8, name, "id") or std.mem.eql(u8, name, "identity")) return 1;

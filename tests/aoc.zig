@@ -63,7 +63,7 @@ test "day 4" {
     ,
         \\ part1 =\ convolve.same,[[3 3] 1 |> fill] greater,4 |sig and
         \\ part2 =\ Fix part1
-        \\ \ split,@\n equals,@@ \ part1**part2 |s sub \ flatten sum
+        \\ \ split,@\n equals,@@ \ part1**part2 |s sub \ deshape sum
     , "[13 43]", @src());
 }
 
@@ -97,7 +97,7 @@ test "day 6" {
         \\$   6 98  215 314
         \\$ *   +   *   +  
     ,
-        \\ parseops =\ (split,@\n last.row \ not_eq,@ |s Partition equals,@* flatten )
+        \\ parseops =\ (split,@\n last.row \ not_eq,@ |s Partition equals,@* deshape )
         \\ parsep1 =\ ints2d transpose
         \\ parsep2 =\ split,@\n transpose \ equals,32 Reduce and not |s Partition id \ ints squeeze
         \\ \ parsep1**parsep2 |phi parseops Switchuiua (Reduce add) (Reduce mul) sum
@@ -166,7 +166,7 @@ test "day 8" {
         \\ all_edges =\ length iota combinations,2
         \\ num_closest env=
         \\ part1 =\ ints2d \ all_edges |s select Reduce.r3 distance rise take,num_closest |phi all_edges Flip select adjacency_matrix \ transpose |sig or \ shape eye |sig or \ Fix mul.mat.boolean deduplicate.vec sum sort take,-3 Reduce mul
-        \\ part2 =\ ints2d \ Join Table quadrance (Fix mul.mat.minmax flatten Reduce max |s indexin.mat) |s select first Unc mul
+        \\ part2 =\ ints2d \ Join Table quadrance (Fix mul.mat.minmax deshape Reduce max |s indexin.mat) |s select first Unc mul
         \\ \ part1 ** part2
     , "[40 25272]", @src());
 }

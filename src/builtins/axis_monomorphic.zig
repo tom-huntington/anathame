@@ -156,9 +156,37 @@ fn selectionIndex(index: f64, size: usize) !usize {
 }
 
 /// Uiua deshape: collect all elements into a single vector in storage order.
-pub fn flatten(a: std.mem.Allocator, x: Value, _: Value) !Value {
+pub fn deshape(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    return deshapeFrom(a, x, 0);
+}
+
+/// Combine the last two axes into one.
+pub fn @"deshape.mat"(a: std.mem.Allocator, x: Value, _: Value) !Value {
     if (x.tuple != null) return error.ExpectedArray;
-    return .{ .data = x.data, .shape = try a.dupe(usize, &.{x.data.len}) };
+    if (x.shape.len < 2) return error.InvalidInput;
+    return deshapeFrom(a, x, x.shape.len - 2);
+}
+
+/// Combine all axes but the first into one, leaving a matrix.
+pub fn @"deshape.block"(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    return deshapeFrom(a, x, 1);
+}
+
+/// Combine all axes but the first two into one, leaving a rank-3 array.
+pub fn @"deshape.cell"(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    return deshapeFrom(a, x, 2);
+}
+
+/// Keep the first `kept` axes and combine the rest into one trailing axis.
+fn deshapeFrom(a: std.mem.Allocator, x: Value, kept: usize) !Value {
+    if (x.tuple != null) return error.ExpectedArray;
+    if (x.shape.len < kept) return error.InvalidInput;
+    var combined: usize = 1;
+    for (x.shape[kept..]) |n| combined *= n;
+    const shape = try a.alloc(usize, kept + 1);
+    @memcpy(shape[0..kept], x.shape[0..kept]);
+    shape[kept] = combined;
+    return .{ .data = x.data, .shape = shape };
 }
 
 /// Remove leading and trailing Unicode whitespace from a vector of code points.

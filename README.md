@@ -45,7 +45,7 @@ a |comb1 \ b |comb2 c = comb1(a comb2(b c))
 The arity of a scope must be declared. `()` is a monadic scope, `{}` is dyadic.
 `\` is monadic, `\\` is dyadic. Each combinator `|comb` has unqiue arity.
 A definition whose body is a single function of known arity needs no scope: `differences = Stencil,2 Flip sub`, `dec = sub,1`.
-A combination of functions does: `total =\ flatten sum`.
+A combination of functions does: `total =\ deshape sum`.
 
 Higher order functions have Haskell's call syntax.
 Monadic high order functions are capitialized and consume one argument to right: `Reduce add`.
