@@ -120,6 +120,8 @@ Its placeholders are `_x` (`𝕩`), the first argument, `_y` (`𝕪`), the secon
 - `lambda\\`, `\lambda\` and `\\lambda` are triadic: each takes a dyadic function of `_x`, `_y` or `_z`, applied to the other two arguments in order.
   Only monadic and dyadic functions combine, so a triadic function must have its first argument bound with `^` or its last with `,`:
   with `f = \\lambda sub mul,_z`, `f,10` is `x y -> (x-y)*10` and `f^10` is `y z -> (10-y)*z`.
+  Both can be bound at once, in argument order: `f,a,b` is `x -> f(x, a, b)` and `f^a^b` is `x -> f(a, b, x)`,
+  so `f,10,3` is `x -> (x-10)*3`. In the argument of `^`, a following `^` binds the next argument; write a power as `f^(2^3)`.
 `lambda\`, `\lambda`, `lambda\\`, `\lambda\` and `\\lambda` are written without a space. Placeholder lambdas do not nest.
 A `_` after a name or number is a strand separator, so strand placeholders as `_x__y` (formatted `𝕩_𝕪`).
 `arg1 arg2 |> ...`  is call syntax for tacit expressions.
@@ -129,7 +131,10 @@ A `_` after a name or number is a strand separator, so strand placeholders as `_
 
 `Focus` is a setter: `Focus,i f` applies `f` to the part of its argument that `pick,i` selects and puts the result back:
 `Focus,1 sq` on `[1 2 3]` is `[1 4 3]`. In an index, `:` selects a whole axis, so `Focus,[: 1] reverse` reverses the second column of a matrix.
-`pickor` is `pick` with a fallback, its third argument, for an index out of range; being triadic it is used with the fallback bound: `pickor,99` on `[1 2 3]` and `5` is `99`, on `[1 2 3]` and `1` is `2`.
+`pickor` is `pick` with a fallback, its third argument, for an index out of range; being triadic it is used with the fallback bound: `pickor,99` on `[1 2 3]` and `5` is `99`, on `[1 2 3]` and `1` is `2`, and `pickor,5,99` on `[1 2 3]` is `99`.
+
+`pad` extends the leading dimensions of an array to at least a shape with a scalar fill; its arguments are array, shape and fill, and the fill must be bound.
+`pad,[4],0` on `[1 2]` is `[1 2 0 0]`. A negative size pads on the left: `pad,[-4],0` gives `[0 0 1 2]`, and `pad,[3 -4],0` adds rows below and columns to the left of a matrix.
 `slice` is the getter: `slice,[: 1]` returns the second column of a matrix.
 An index of rank 2 gives a `start end` range for every axis (one row per axis, exactly as many rows as the array has axes) and keeps every axis: `slice,[1_3 0_2]` is rows 1 and 2, columns 0 and 1. The end is exclusive, a negative bound counts from the end, and `:` is an open bound: `slice,[1_: :_-1]`.
 
