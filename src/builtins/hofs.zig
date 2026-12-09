@@ -819,22 +819,30 @@ pub fn stencil(memory: *ReservedBumpAllocator, x: Value, y: Value, st: @FieldTyp
     return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{count}, output_shape.? }) };
 }
 
-/// Overlap-add, the inverse of `Stencil`, for windows of `dimensions` axes (`Overlap.vec` 1, `Overlap.mat` 2).
-/// The trailing `2d` axes `{n1..nd, w1..wd}` hold a window of shape `{w1..wd}` at each position `{i1..id}`;
-/// the result `{n1+w1-1 .. nd+wd-1}` folds the elements that land on each cell left to right, in the order of
-/// the windows: `Overlap.vec mul` on `[2_3 5_7]` is `[2 15 7]`. Leading axes are a frame.
-pub fn overlap(memory: *ReservedBumpAllocator, x: Value, function: *const @import("../parser.zig").Instruction, dimensions: usize) anyerror!Value {
+/// Overlap-add, the inverse of `Stencil`. `y` is a vector of `d` positive strides, one per window axis.
+/// The trailing `2d` axes `{n1..nd, w1..wd}` of `x` hold a window of shape `{w1..wd}` at each position `{i1..id}`,
+/// placed at `{i1*s1..id*sd}`; the result `{(n1-1)*s1+w1 .. (nd-1)*sd+wd}` folds the elements that land on each cell
+/// left to right, in the order of the windows: `Overlap,[1] mul` on `[2_3 5_7]` is `[2 15 7]`.
+/// Cells no window covers are 0. Leading axes are a frame.
+pub fn overlap(memory: *ReservedBumpAllocator, x: Value, y: Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
     if (functionArity(function.*) != 2) return error.WrongNumberOfArguments;
-    if (x.tuple != null or x.shape.len < 2 * dimensions) return error.ExpectedArray;
+    if (x.tuple != null) return error.ExpectedArray;
+    if (y.tuple != null or y.shape.len != 1 or y.data.len == 0) return error.InvalidStride;
+    const d = y.data.len;
+    if (x.shape.len < 2 * d) return error.NotImplemented;
     const a = memory.allocator();
-    const d = dimensions;
+    const strides = try a.alloc(usize, d);
+    for (strides, y.data) |*s, v| {
+        if (!std.math.isFinite(v) or v < 1 or @trunc(v) != v or v >= @as(f64, @floatFromInt(std.math.maxInt(usize)))) return error.InvalidStride;
+        s.* = @intFromFloat(v);
+    }
     const frame = x.shape[0 .. x.shape.len - 2 * d];
     const counts = x.shape[frame.len..][0..d];
     const widths = x.shape[frame.len + d ..];
     const cell_shape = try a.alloc(usize, d);
     var empty = false;
     for (counts, widths) |n, w| empty = empty or n == 0 or w == 0;
-    for (cell_shape, counts, widths) |*s, n, w| s.* = if (empty) 0 else n + w - 1;
+    for (cell_shape, counts, widths, strides) |*c, n, w, s| c.* = if (empty) 0 else try std.math.add(usize, try std.math.mul(usize, n - 1, s), w);
     var frame_count: usize = 1;
     for (frame) |f| frame_count = try std.math.mul(usize, frame_count, f);
     var input_len: usize = 1;
@@ -842,6 +850,7 @@ pub fn overlap(memory: *ReservedBumpAllocator, x: Value, function: *const @impor
     var output_len: usize = 1;
     for (cell_shape) |s| output_len = try std.math.mul(usize, output_len, s);
     const data = try a.alloc(f64, try std.math.mul(usize, frame_count, output_len));
+    @memset(data, 0);
     const filled = try a.alloc(bool, data.len);
     @memset(filled, false);
     // Odometers over the window position and the offset within the window.
@@ -854,7 +863,7 @@ pub fn overlap(memory: *ReservedBumpAllocator, x: Value, function: *const @impor
         @memset(offset, 0);
         for (x.data[f * input_len ..][0..input_len]) |element| {
             var cell: usize = 0;
-            for (cell_shape, position, offset) |s, p, o| cell = cell * s + p + o;
+            for (cell_shape, position, offset, strides) |c, p, o, s| cell = cell * c + p * s + o;
             if (set[cell]) {
                 const checkpoint = memory.checkpoint();
                 const acc: Value = .{ .data = out[cell..][0..1] };

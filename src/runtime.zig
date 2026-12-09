@@ -463,7 +463,7 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             const temporary = if (instruction == .reduce)
                 try hofs.reduce(memory, first_argument, null, instruction.reduce)
             else if (instruction == .overlap)
-                try hofs.overlap(memory, first_argument, instruction.overlap.function, instruction.overlap.dimensions)
+                try hofs.overlap(memory, first_argument, second_argument, instruction.overlap)
             else if (instruction == .fold)
                 try hofs.reduce(memory, first_argument, second_argument, instruction.fold)
             else
@@ -610,8 +610,8 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .tuples => 2,
         .scope => |scope| scope.arity,
         .repeat => |r| if (r.second != null or r.count == null) 2 else 1,
-        .split, .partition, .table, .flip, .focus, .triadic_applied, .map_accum, .switch_fn, .scan, .fold => 2,
-        .recurse, .find, .map_fold, .map_scan, .partials, .reduce, .overlap, .unc, .unj, .uny, .join, .sort_with, .each, .flatmap, .fanout, .match => 1,
+        .split, .partition, .overlap, .table, .flip, .focus, .triadic_applied, .map_accum, .switch_fn, .scan, .fold => 2,
+        .recurse, .find, .map_fold, .map_scan, .partials, .reduce, .unc, .unj, .uny, .join, .sort_with, .each, .flatmap, .fanout, .match => 1,
         .switch_list => |s| s.arity,
         .rows => |function| functionArity(function.*),
         .stencil => 2,
