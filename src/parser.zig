@@ -145,8 +145,10 @@ fn reportAt(span: []const u8, comptime message: []const u8, args: anytype) void 
     const line_end = std.mem.indexOfScalarPos(u8, source, offset, '\n') orelse source.len;
     const line = std.mem.trimEnd(u8, source[line_start..line_end], "\r");
     const line_number = std.mem.count(u8, source[0..line_start], "\n") + 1;
-    const column = offset - line_start;
-    const width = @max(1, @min(token.len, line.len -| column));
+    const column_bytes = offset - line_start;
+    const column = std.unicode.utf8CountCodepoints(line[0..@min(column_bytes, line.len)]) catch column_bytes;
+    const width_bytes = @min(token.len, line.len -| column_bytes);
+    const width = @max(1, std.unicode.utf8CountCodepoints(line[column_bytes..][0..width_bytes]) catch width_bytes);
     std.debug.print("  {d} | {s}\n", .{ line_number, line });
     const digits = std.math.log10_int(line_number) + 1;
     for (0..digits + 2) |_| std.debug.print(" ", .{});
@@ -516,7 +518,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             if (body.len == 0) return error.InvalidSyntax;
             if (curried) {
                 try rejectLiterals(lexer, function_start, body);
-                try validateCombinatorArity(body, body_arity);
+                try validateScopeArity(body, body_arity, lexer.source[function_start..lexer.offset]);
                 body = try a.dupe(Instruction, &.{.{ .scope = .{ .arity = body_arity, .instructions = body } }});
             }
             // A monadic combinator wraps the whole scope (below), so its scope may take parameters.
@@ -550,7 +552,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 });
                 return error.WrongNumberOfArguments;
             }
-            try validateCombinatorArity(body, if (returns_function) body_arity else arity);
+            try validateScopeArity(body, if (returns_function) body_arity else arity, lexer.source[function_start..lexer.offset]);
             const scope: Instruction = .{ .scope = .{
                 .parameters = parameters,
                 .arity = arity,
@@ -923,6 +925,14 @@ fn combinatorArities(kind: Combinator) []const usize {
         .chi => &.{ 2, 1, 2 },
         .phi1 => &.{ 2, 2, 2 },
         .b, .w, .c => &.{},
+    };
+}
+
+/// Validate a scope's body, showing the scope's source line when its arity is wrong.
+fn validateScopeArity(body: []const Instruction, declared: usize, span: []const u8) !void {
+    validateCombinatorArity(body, declared) catch |err| {
+        if (err == error.WrongNumberOfArguments) reportAt(span, "", .{});
+        return err;
     };
 }
 
