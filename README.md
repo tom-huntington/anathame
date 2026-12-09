@@ -143,6 +143,7 @@ A `_` after a name or number is a strand separator, so strand placeholders as `_
 
 `pad` extends the leading dimensions of an array to at least a shape with a scalar fill; its arguments are array, shape and fill, and the fill must be bound.
 `pad,[4],0` on `[1 2]` is `[1 2 0 0]`. A negative size pads on the left: `pad,[-4],0` gives `[0 0 1 2]`, and `pad,[3 -4],0` adds rows below and columns to the left of a matrix.
+A shape of rank 2 instead gives a `start end` pair for each leading axis, the number of cells to add before and after it, and a negative amount trims: `pad,[1_2],0` on `[1 2 3]` is `[0 1 2 3 0 0]`, `pad,[1_-1],0` is `[0 1 2]`, and `pad,[1_0 -1_1],9` adds a row of `9`s above a matrix, drops its first column and adds a column of `9`s at the end.
 `slice` is the getter: `slice,[: 1]` returns the second column of a matrix.
 An index of rank 2 gives a `start end` range for every axis (one row per axis, exactly as many rows as the array has axes) and keeps every axis: `slice,[1_3 0_2]` is rows 1 and 2, columns 0 and 1. The end is exclusive, a negative bound counts from the end, and `:` is an open bound: `slice,[1_: :_-1]`.
 
