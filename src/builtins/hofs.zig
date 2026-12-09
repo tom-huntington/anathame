@@ -819,6 +819,57 @@ pub fn stencil(memory: *ReservedBumpAllocator, x: Value, y: Value, st: @FieldTyp
     return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{count}, output_shape.? }) };
 }
 
+/// Overlap-add, the inverse of `Stencil`: an array of shape `{n1..nd, w1..wd}` holds a window of shape
+/// `{w1..wd}` at each position `{i1..id}`, and the result of shape `{n1+w1-1 .. nd+wd-1}` folds the
+/// elements that land on each cell left to right, in the order of the windows: `Overlap mul` on `[2_3 5_7]` is `[2 15 7]`.
+pub fn overlap(memory: *ReservedBumpAllocator, x: Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
+    if (functionArity(function.*) != 2) return error.WrongNumberOfArguments;
+    if (x.tuple != null or x.shape.len == 0 or x.shape.len % 2 != 0) return error.ExpectedArray;
+    const a = memory.allocator();
+    const d = x.shape.len / 2;
+    const counts = x.shape[0..d];
+    const widths = x.shape[d..];
+    const shape = try a.alloc(usize, d);
+    var empty = false;
+    for (counts, widths) |n, w| empty = empty or n == 0 or w == 0;
+    for (shape, counts, widths) |*s, n, w| s.* = if (empty) 0 else n + w - 1;
+    var total: usize = 1;
+    for (shape) |s| total = try std.math.mul(usize, total, s);
+    const data = try a.alloc(f64, total);
+    const filled = try a.alloc(bool, total);
+    @memset(filled, false);
+    // Odometers over the window position and the offset within the window.
+    const position = try a.alloc(usize, d);
+    const offset = try a.alloc(usize, d);
+    @memset(position, 0);
+    @memset(offset, 0);
+    for (x.data) |element| {
+        var cell: usize = 0;
+        for (shape, position, offset) |s, p, o| cell = cell * s + p + o;
+        if (filled[cell]) {
+            const checkpoint = memory.checkpoint();
+            const acc: Value = .{ .data = data[cell..][0..1] };
+            const next: Value = .{ .data = (&element)[0..1] };
+            const result = try evaluateScope(memory, &.{function.*}, acc, next);
+            if (result.tuple != null or result.shape.len != 0 or result.data.len != 1) return shapeMismatch("scalar result required in " ++ @src().fn_name, &.{ acc, result });
+            data[cell] = result.data[0];
+            memory.restore(checkpoint);
+        } else {
+            data[cell] = element;
+            filled[cell] = true;
+        }
+        var axis = 2 * d;
+        while (axis > 0) {
+            axis -= 1;
+            const digit = if (axis < d) &position[axis] else &offset[axis - d];
+            digit.* += 1;
+            if (digit.* < x.shape[axis]) break;
+            digit.* = 0;
+        }
+    }
+    return .{ .data = data, .shape = shape };
+}
+
 fn natural(n: f64) !usize {
     if (!std.math.isFinite(n) or n < 0 or @trunc(n) != n or n >= @as(f64, @floatFromInt(std.math.maxInt(usize)))) return error.InvalidInput;
     return @intFromFloat(n);
