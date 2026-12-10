@@ -114,7 +114,7 @@ pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
     .{ "lines", "split,@\\n" },
     .{ "inc", "add,1" },
     .{ "dec", "sub,1" },
-    .{ "differences", "Stencil,2 Flip sub" },
+    .{ "differences", "Stencil.comp,2 Flip sub" },
     .{ "counts", "\\ sort unkeep" },
     .{ "rsub", "Flip sub" },
     .{ "dot_product", "InnerProduct add mul" },
