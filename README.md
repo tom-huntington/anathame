@@ -34,7 +34,10 @@ The 3-function combinators check the first function's arity: `|d2`/`|x` take a m
 
 Combinators can also be written prefix: `comb(a b c)` is `(a |comb b c)` and `comb{a b c}` is `{a |comb b c}`.
 The monadic combinators `w` and `c` take one dyadic function and are only written prefix,
-before a dyadic scope: `w\\ ...` or `w{...}`, `c\\ ...` or `c{...}`.
+before a dyadic scope: `w\\ ...`, `w{...}`, `w lambda\ ...` or `w\lambda ...` (likewise `c`).
+`w`, `c`, `𝓌` and `𝒸` are always these combinators, so they cannot be used as names.
+`lambda` (`λ`) is a token of its own after `w`, `c`, `𝓌`, `𝒸` or another `lambda`, so `wlambda\` is
+`w lambda\` and `lambdalambda` is `lambda lambda`, but `count` is one name.
 
 
 `\` is an opening bracket with implicit closing bracket at current scope end.

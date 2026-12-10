@@ -111,6 +111,14 @@ pub const Lexer = struct {
             return self.source[start..self.offset];
         }
         if (std.mem.indexOfScalar(u8, "[],(){}_*=^", c) != null) return self.source[start..self.offset];
+        // A lambda keyword is a token of its own after another lambda keyword or a monadic
+        // combinator: `clambda` is `c lambda` and `λλ` is `λ λ`, but `count` is one token.
+        for ([_][]const u8{ "lambda", "λ", "c", "w", "𝒸", "𝓌" }) |prefix| {
+            if (std.mem.startsWith(u8, self.source[start..], prefix) and lambdaAt(self.source, start + prefix.len)) {
+                self.offset = start + prefix.len;
+                return self.source[start..self.offset];
+            }
+        }
         while (self.offset < self.source.len) : (self.offset += 1) {
             const b = self.source[self.offset];
             if (b == '`') {
@@ -129,6 +137,19 @@ pub const Lexer = struct {
         return self.source[start..self.offset];
     }
 };
+
+/// Whether a whole lambda keyword starts at `i`: `lambda` or `λ`, not followed by more of a name
+/// unless that is another lambda keyword.
+fn lambdaAt(source: []const u8, i: usize) bool {
+    for ([_][]const u8{ "lambda", "λ" }) |keyword| {
+        if (!std.mem.startsWith(u8, source[i..], keyword)) continue;
+        const end = i + keyword.len;
+        if (end == source.len or lambdaAt(source, end)) return true;
+        const b = source[end];
+        return !(std.ascii.isAlphanumeric(b) or b >= 0x80 or b == '_' or b == '.' or b == '`');
+    }
+    return false;
+}
 
 /// `_x`, `_y`, `_z`, `_f` and `_g` are placeholders unless the `_` separates strand
 /// items, as in `2_x` or `𝕩_y`. Strand placeholders as `_x__y` or `𝕩_𝕪`.

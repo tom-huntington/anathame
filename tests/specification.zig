@@ -289,8 +289,8 @@ test "fill and full" {
 }
 
 test "lambdas" {
-    try expect_output("{[a b], c -> a c |> couple tuple,b }", .{ "[1 2]", "3" }, .{ "[1 3]", "2" });
-    try expect_output("\\\\[a b], c -> a c |> couple tuple,b ", .{ "[1 2]", "3" }, .{ "[1 3]", "2" });
+    try expect_output("{[a b], e -> a e |> couple tuple,b }", .{ "[1 2]", "3" }, .{ "[1 3]", "2" });
+    try expect_output("\\\\[a b], e -> a e |> couple tuple,b ", .{ "[1 2]", "3" }, .{ "[1 3]", "2" });
     try expect_output("([a b] -> b a |> couple )", "[2 1]", "[1 2]");
     try expect_output("([a b] -> b*5 a |> couple )", "[2 3]", "[15 2]");
     try expect_output("([a b] -> a |> sq mul,b*5 )", "[2 3]", "60");

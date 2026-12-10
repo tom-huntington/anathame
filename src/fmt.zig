@@ -103,14 +103,6 @@ fn isMonadic(name: []const u8) bool {
     return std.mem.eql(u8, ascii, "w") or std.mem.eql(u8, ascii, "c");
 }
 
-/// Returns the lambda keyword ending a token like `wlambda` or `𝓌λ`, or "".
-fn monadicLambdaSuffix(token: []const u8) []const u8 {
-    for ([_][]const u8{ "lambda", "λ" }) |keyword| {
-        if (std.mem.endsWith(u8, token, keyword) and isMonadic(token[0 .. token.len - keyword.len])) return keyword;
-    }
-    return "";
-}
-
 fn formatCode(a: std.mem.Allocator, source: []const u8) ![]u8 {
     var out: std.ArrayList(u8) = .empty;
     var lexer: Lexer = .{ .source = source };
@@ -154,18 +146,14 @@ fn formatCode(a: std.mem.Allocator, source: []const u8) ![]u8 {
             continue;
         }
         const is_infix = token.len > 1 and token[0] == '|';
-        // The monadic combinators also lex together with a following lambda keyword: `wlambda\`.
-        const lambda_suffix = monadicLambdaSuffix(token);
-        const name = if (is_infix) token[1..] else token[0 .. token.len - lambda_suffix.len];
+        const name = if (is_infix) token[1..] else token;
         const rest = source[lexer.offset..];
-        const is_prefix = !is_infix and (lambda_suffix.len > 0 or std.mem.startsWith(u8, rest, "(") or std.mem.startsWith(u8, rest, "{") or
-            (isMonadic(name) and std.mem.startsWith(u8, rest, "\\\\")));
+        // The monadic combinators `w` and `c` are always prefix combinators.
+        const is_prefix = !is_infix and (isMonadic(name) or std.mem.startsWith(u8, rest, "(") or std.mem.startsWith(u8, rest, "{"));
         if (!is_infix and !is_prefix) continue;
         const replacement = unicodeName(name) orelse continue;
-        const name_start = start + token.len - lambda_suffix.len - name.len;
-        try out.appendSlice(a, source[copied..name_start]);
+        try out.appendSlice(a, source[copied .. start + token.len - name.len]);
         try out.appendSlice(a, replacement);
-        if (lambda_suffix.len > 0) try out.appendSlice(a, "λ");
         copied = start + token.len;
     }
     try out.appendSlice(a, source[copied..]);
@@ -176,7 +164,7 @@ test format {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try std.testing.expectEqualStrings("a |σ b |φ₁ c d |𝒹₂ e", try format(a, "a |sig b |phi1 c d |d2 e"));
+    try std.testing.expectEqualStrings("a |σ b |φ₁ f d |𝒹₂ e", try format(a, "a |sig b |phi1 f d |d2 e"));
     try std.testing.expectEqualStrings("\\ φ(take,2 drop,2 mul)", try format(a, "\\ phi(take,2 drop,2 mul)"));
     try std.testing.expectEqualStrings("χ{ sub not couple } |𝒷 |𝓃", try format(a, "chi{ sub not couple } |b |n"));
     try std.testing.expectEqualStrings("𝓌\\\\ couple 𝒸{sub} 𝓌λ\\ add,𝕩 \\ x", try format(a, "w\\\\ couple c{sub} wlambda\\ add,_x \\ x"));

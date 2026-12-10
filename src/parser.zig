@@ -234,8 +234,7 @@ fn isKeyword(token: []const u8, keyword: []const u8) bool {
 fn isScopeOpener(lexer: *const Lexer, token: []const u8, names: *const std.StringHashMapUnmanaged(Instruction)) bool {
     return std.mem.eql(u8, token, "(") or std.mem.eql(u8, token, "{") or
         std.mem.eql(u8, token, "\\") or std.mem.eql(u8, token, "\\\\") or
-        isKeyword(token, "lambda") or isPrefixCombinator(lexer, token, names) or
-        combinatorLambdaPrefix(token, names) != null;
+        isKeyword(token, "lambda") or isPrefixCombinator(lexer, token, names);
 }
 
 // HOFs are `Name =Lambda <scope>` using `_f` (and `_g` for dyadic HOFs). Their
@@ -392,29 +391,14 @@ fn isMonadicCombinator(kind: Combinator) bool {
 }
 
 // comb( or comb{ directly after a combinator name starts a prefix-combinator scope.
-// The monadic combinators take a dyadic scope: w{, w\ or a placeholder lambda, as in wlambda\.
+// The monadic combinators `w` and `c` are always prefix combinators and take a dyadic scope:
+// w{, w\\ or a placeholder lambda, as in w lambda\ or w\lambda.
 fn isPrefixCombinator(lexer: *const Lexer, token: []const u8, names: *const std.StringHashMapUnmanaged(Instruction)) bool {
-    if (names.contains(token)) return false;
     const kind = std.meta.stringToEnum(Combinator, fmt.asciiName(token)) orelse return false;
+    if (isMonadicCombinator(kind)) return true;
+    if (names.contains(token)) return false;
     const rest = lexer.source[lexer.offset..];
-    if (isMonadicCombinator(kind)) return std.mem.startsWith(u8, rest, "{") or std.mem.startsWith(u8, rest, "\\\\") or
-        std.mem.startsWith(u8, rest, "lambda") or std.mem.startsWith(u8, rest, "λ") or
-        std.mem.startsWith(u8, rest, "\\lambda") or std.mem.startsWith(u8, rest, "\\λ");
     return std.mem.startsWith(u8, rest, "(") or std.mem.startsWith(u8, rest, "{");
-}
-
-// A monadic combinator lexes together with a following lambda keyword, as in `wlambda\`:
-// returns the combinator part of such a token.
-fn combinatorLambdaPrefix(token: []const u8, names: *const std.StringHashMapUnmanaged(Instruction)) ?[]const u8 {
-    if (names.contains(token)) return null;
-    for ([_][]const u8{ "lambda", "λ" }) |keyword| {
-        if (!std.mem.endsWith(u8, token, keyword)) continue;
-        const prefix = token[0 .. token.len - keyword.len];
-        if (names.contains(prefix)) return null;
-        const kind = std.meta.stringToEnum(Combinator, fmt.asciiName(prefix)) orelse return null;
-        return if (isMonadicCombinator(kind)) prefix else null;
-    }
-    return null;
 }
 
 fn isOpen(token: []const u8) bool {
@@ -443,15 +427,19 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
     var item_start = lexer.offset;
     while (try lexer.next()) |next_token| : (try syncSpans(a, &spans, result.items.len, lexer.source, &item_start, lexer.offset)) {
         var token = next_token;
-        if (combinatorLambdaPrefix(token, names)) |prefix| {
-            lexer.offset -= token.len - prefix.len;
-            token = prefix;
-        }
         // Prefix combinators: comb(a b c) == (a |comb b c), comb{a b c} == {a |comb b c}.
         var prefix_combinator: ?Combinator = null;
         if (isPrefixCombinator(lexer, token, names)) {
-            prefix_combinator = std.meta.stringToEnum(Combinator, fmt.asciiName(token)).?;
-            token = (try lexer.next()).?;
+            const kind = std.meta.stringToEnum(Combinator, fmt.asciiName(token)).?;
+            prefix_combinator = kind;
+            const combinator_name = token;
+            token = (try lexer.next()) orelse "";
+            if (isMonadicCombinator(kind) and !std.mem.eql(u8, token, "{") and !std.mem.eql(u8, token, "\\\\") and
+                !std.mem.eql(u8, token, "\\") and !isKeyword(token, "lambda"))
+            {
+                reportAt(combinator_name, "The combinator {s} takes one dyadic function and is written prefix: `{s}\\\\ ...`, `{s}{{...}}`, `{s} lambda\\ ...` or `{s}\\lambda ...`.\n", .{ @tagName(kind), @tagName(kind), @tagName(kind), @tagName(kind), @tagName(kind) });
+                return error.InvalidSyntax;
+            }
         }
         const yeild = std.mem.eql(u8, token, "~>");
         const combinator_token = if (yeild) (try lexer.next()) orelse return error.ExpectedFunction else token;
