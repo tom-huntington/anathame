@@ -1386,6 +1386,7 @@ pub fn recurse(memory: *ReservedBumpAllocator, initial: Value, functions: @Field
 /// Without costs, the result is every shortest path stacked, shape `{paths, length, ...node}`;
 /// with costs, it is the tuple `(path1, …, pathN, cost)`, as paths may differ in length.
 /// When no goal is reachable, it is the paths stacked with none, or with costs the tuple `(∞)`.
+/// `Astar [{neighbors goal heuristic}]` is the same search guided by `heuristic`, a lower bound on the cost to a goal.
 pub fn shortestPath(memory: *ReservedBumpAllocator, x: Value, y: Value, functions: @FieldType(@import("../parser.zig").Instruction, "shortest_path")) anyerror!Value {
     if (x.tuple != null) return error.ExpectedArray;
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -1425,22 +1426,41 @@ pub fn shortestPath(memory: *ReservedBumpAllocator, x: Value, y: Value, function
     const Visit = struct {
         node: usize,
         cost: f64,
+        /// `cost` plus the heuristic's estimate of the cost still to a goal.
+        priority: f64,
         fn order(_: void, lhs: @This(), rhs: @This()) std.math.Order {
-            return std.math.order(lhs.cost, rhs.cost);
+            return std.math.order(lhs.priority, rhs.priority);
         }
     };
     var search: Search = .{ .cache = cache };
     var queue: std.PriorityQueue(Visit, void, Visit.order) = .initContext({});
     const start = try search.intern(x);
     search.costs.items[start] = 0;
-    try queue.push(cache, .{ .node = start, .cost = 0 });
+    const Estimate = struct {
+        fn of(estimate_memory: *ReservedBumpAllocator, heuristic: ?*const @import("../parser.zig").Instruction, node: Value, second: Value) !f64 {
+            const function = heuristic orelse return 0;
+            const estimate_checkpoint = estimate_memory.checkpoint();
+            defer estimate_memory.restore(estimate_checkpoint);
+            const estimate = try evaluateScope(estimate_memory, &.{function.*}, node, if (functionArity(function.*) == 2) second else node);
+            if (estimate.tuple != null or estimate.data.len != 1) {
+                std.debug.print("Astar: the heuristic must return a scalar, got shape {any}\n", .{estimate.shape});
+                return error.ShortestPathHeuristicNotScalar;
+            }
+            if (!(estimate.data[0] >= 0)) {
+                std.debug.print("Astar: the heuristic must not be negative, got {d}\n", .{estimate.data[0]});
+                return error.ShortestPathNegativeHeuristic;
+            }
+            return estimate.data[0];
+        }
+    };
+    try queue.push(cache, .{ .node = start, .cost = 0, .priority = try Estimate.of(memory, functions.heuristic, x, y) });
 
     var has_costs: ?bool = null;
     var shortest = std.math.inf(f64);
     var ends: std.ArrayList(usize) = .empty;
     while (queue.pop()) |visit| {
         if (visit.cost > search.costs.items[visit.node]) continue;
-        if (visit.cost > shortest) break;
+        if (visit.priority > shortest) break;
         const iteration = memory.checkpoint();
         defer memory.restore(iteration);
         const node = search.value(visit.node);
@@ -1496,7 +1516,7 @@ pub fn shortestPath(memory: *ReservedBumpAllocator, x: Value, y: Value, function
             if (cost < known) {
                 parents.clearRetainingCapacity();
                 search.costs.items[neighbor] = cost;
-                try queue.push(cache, .{ .node = neighbor, .cost = cost });
+                try queue.push(cache, .{ .node = neighbor, .cost = cost, .priority = cost + try Estimate.of(memory, functions.heuristic, search.value(neighbor), y) });
             }
             if (std.mem.indexOfScalar(usize, parents.items, visit.node) == null) try parents.append(cache, visit.node);
         }
