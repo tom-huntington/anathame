@@ -76,7 +76,7 @@ pub fn arity(name: []const u8) ?usize {
         .{ "cartesian_pow", {} },    .{ "compare", {} },      .{ "cons", {} },           .{ "case", {} },            .{ "power", {} },
         .{ "log", {} },              .{ "replace", {} },      .{ "unsqueeze", {} },      .{ "fixrank", {} },         .{ "antiformat", {} },
         .{ "antiformat.empty", {} }, .{ "format", {} },        .{ "rotate", {} },          .{ "transpose", {} },
-        .{ "tile", {} },
+        .{ "tile", {} },             .{ "difference", {} },
     });
     if (dyadic.has(name)) return 2;
     // Every registered product variant takes two arrays.

@@ -114,6 +114,37 @@ pub fn deduplicateComponents(a: std.mem.Allocator, x: Value, dimensions: usize) 
     return .{ .data = try data.toOwnedSlice(a), .shape = shape };
 }
 
+/// Set difference: the scalars of each trailing vector of x that are not
+/// anywhere in y, in their original order (duplicates in x are kept).
+/// Every trailing vector must keep the same number of scalars.
+pub fn difference(a: std.mem.Allocator, x: Value, y: Value) !Value {
+    if (x.tuple != null or y.tuple != null) return error.ExpectedArray;
+    var exclude: std.AutoHashMapUnmanaged(u64, void) = .empty;
+    defer exclude.deinit(a);
+    for (y.data) |item| try exclude.put(a, numberKey(item), {});
+    const rank = x.shape.len;
+    const width = if (rank == 0) 1 else x.shape[rank - 1];
+    const groups = if (width == 0) 0 else x.data.len / width;
+    var data: std.ArrayList(f64) = .empty;
+    defer data.deinit(a);
+    var result_width: ?usize = null;
+    for (0..groups) |group| {
+        var kept: usize = 0;
+        for (x.data[group * width ..][0..width]) |item| {
+            if (exclude.contains(numberKey(item))) continue;
+            try data.append(a, item);
+            kept += 1;
+        }
+        if (result_width) |expected| {
+            if (kept != expected) return @import("../runtime.zig").shapeMismatch(@src().fn_name, &.{ x, y });
+        } else result_width = kept;
+    }
+    const shape = try a.dupe(usize, if (rank == 0) &.{1} else x.shape);
+    errdefer a.free(shape);
+    shape[shape.len - 1] = result_width orelse 0;
+    return .{ .data = try data.toOwnedSlice(a), .shape = shape };
+}
+
 /// Euclidean distance, reducing the trailing axis after pervasive subtraction.
 /// Scalars return their absolute difference; empty vectors have distance zero.
 pub fn distance(a: std.mem.Allocator, x: Value, y: Value) !Value {
@@ -125,19 +156,19 @@ pub fn distance(a: std.mem.Allocator, x: Value, y: Value) !Value {
 /// Squared Euclidean distance, reducing the trailing axis after pervasive subtraction.
 /// Scalars return their squared difference; empty vectors have quadrance zero.
 pub fn quadrance(a: std.mem.Allocator, x: Value, y: Value) !Value {
-    const difference = try @import("pervasives.zig").sub(a, x, y);
-    defer a.free(difference.data);
-    defer a.free(difference.shape);
-    const rank = difference.shape.len;
-    const shape = difference.shape[0 .. rank - @intFromBool(rank != 0)];
+    const deltas = try @import("pervasives.zig").sub(a, x, y);
+    defer a.free(deltas.data);
+    defer a.free(deltas.shape);
+    const rank = deltas.shape.len;
+    const shape = deltas.shape[0 .. rank - @intFromBool(rank != 0)];
     var cells: usize = 1;
     for (shape) |dim| cells = try std.math.mul(usize, cells, dim);
-    const width = if (rank == 0) 1 else difference.shape[rank - 1];
+    const width = if (rank == 0) 1 else deltas.shape[rank - 1];
     const data = try a.alloc(f64, cells);
     errdefer a.free(data);
     for (data, 0..) |*result, cell| {
         var sum: f64 = 0;
-        for (difference.data[cell * width ..][0..width]) |delta| sum += delta * delta;
+        for (deltas.data[cell * width ..][0..width]) |delta| sum += delta * delta;
         result.* = sum;
     }
     return .{ .data = data, .shape = try a.dupe(usize, shape) };
