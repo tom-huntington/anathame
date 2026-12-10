@@ -1,13 +1,13 @@
 
 
-taxicab = [1_0 0_1 -1_0 0_-1]
-robot =\λ ShortestPath (Each.vec add,taxicab Filter.vec (pick^𝕪 not_eq,@# )) ( pick^𝕪 equals,@@ all ) squeeze shape first dec 
-region =\ lines 𝓌\λ equals,@S where debug robot,𝕪 #sum
+taxicab = [[1_0] [0_1] [-1_0] [0_-1]]
+
+robot =\λ ShortestPath (unsqueeze,0 tile,[4 1 1] \ add,taxicab |𝓈 Select.vec {kite pick^𝕪 not_eq,@# } ) (pick^𝕪 equals,@S all ) take.block,1 debug shape
+region =\ lines debug.str 𝓌\λ equals,@@ where robot,𝕪 #sum
 \ paragraphs first.block region #product
 
 # std imports
-# Filter = Λ\ 𝕗 |𝓈 keep.comp
+# Select = Λ Switch.comp ⟦𝕗 kestrel kite⟧
 # all = Fold,1 and
-# dec = sub,1
 # lines = split,@\n
 # paragraphs = split,"\n\n" 
