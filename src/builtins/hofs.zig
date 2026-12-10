@@ -214,6 +214,51 @@ pub fn switchList(memory: *ReservedBumpAllocator, x: Value, y: Value, s: @FieldT
     return evaluateScope(memory, &.{s.branches[@intFromFloat(i)]}, x, second);
 }
 
+/// `Switch.comp`: a monadic switch is called on each rank-`dimensions` component of `x`; a dyadic
+/// one on each pair of components of `x` and `y`, whose frames broadcast like numpy. The results are stacked.
+pub fn switchComponents(memory: *ReservedBumpAllocator, x: Value, y: Value, function: *const @import("../parser.zig").Instruction, dimensions: usize) anyerror!Value {
+    if (function.switch_list.arity == 1) return each(memory, x, null, function, null, dimensions);
+    if (x.tuple != null or y.tuple != null) return error.ExpectedArray;
+    if (x.shape.len < dimensions or y.shape.len < dimensions) return error.InvalidAxis;
+    const a = memory.allocator();
+    const x_frame = x.shape[0 .. x.shape.len - dimensions];
+    const y_frame = y.shape[0 .. y.shape.len - dimensions];
+    const x_cell = x.shape[x_frame.len..];
+    const y_cell = y.shape[y_frame.len..];
+    var x_size: usize = 1;
+    for (x_cell) |dim| x_size *= dim;
+    var y_size: usize = 1;
+    for (y_cell) |dim| y_size *= dim;
+    var x_count: usize = 1;
+    for (x_frame) |dim| x_count *= dim;
+    var y_count: usize = 1;
+    for (y_frame) |dim| y_count *= dim;
+    // Broadcast the frames as arrays of component indices, coupled into pairs.
+    const x_indices = try a.alloc(f64, x_count);
+    for (x_indices, 0..) |*index, i| index.* = @floatFromInt(i);
+    const y_indices = try a.alloc(f64, y_count);
+    for (y_indices, 0..) |*index, i| index.* = @floatFromInt(i);
+    const pairs = try @import("../primitives.zig").lookup("couple").?(a, .{ .data = x_indices, .shape = x_frame }, .{ .data = y_indices, .shape = y_frame });
+    const frame = pairs.shape[0 .. pairs.shape.len - 1];
+    const count = pairs.data.len / 2;
+    var data: std.ArrayList(f64) = .empty;
+    var output_shape: ?[]const usize = null;
+    for (0..count) |i| {
+        const xi: usize = @intFromFloat(pairs.data[2 * i]);
+        const yi: usize = @intFromFloat(pairs.data[2 * i + 1]);
+        const first: Value = .{ .data = x.data[xi * x_size ..][0..x_size], .shape = x_cell };
+        const second: Value = .{ .data = y.data[yi * y_size ..][0..y_size], .shape = y_cell };
+        const result = try switchList(memory, first, second, function.switch_list);
+        if (result.tuple != null) return error.ExpectedArray;
+        if (output_shape) |shape| {
+            if (!std.mem.eql(usize, shape, result.shape)) return shapeMismatch("Switch", &.{ firstResult(data.items, shape), result });
+        } else output_shape = try a.dupe(usize, result.shape);
+        try data.appendSlice(a, result.data);
+    }
+    // With no components, the result components take the shape of `x`'s.
+    return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ frame, output_shape orelse x_cell }) };
+}
+
 /// Map tuple elements or trailing array components and stack the results;
 /// non-rectangular results are returned as a tuple, nested along the frame.
 /// With `y`, the function is dyadic and every call receives the whole `y` as its second argument.

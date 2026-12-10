@@ -71,8 +71,10 @@ The standard library HOFs `Filter` (`Lambda\ _f |s keep.comp`), `Pairwise` (`Lam
 With a dyadic `f`, `Repeat,n f` is dyadic and holds `y` constant: `x y -> f(...f(f(x, y), y)..., y)`, so `Repeat,3 add` on `1` and `10` is `31`. `Join Repeat,n f` holds `x` constant instead, as `Fix` of a dyad needs in a monadic chain: `Join Fix mul.mat.boolean`.
 `Replaceif f` (`Lambda \lambda Each.comp _f |s Switchuiua identity kite,_y`) is dyadic: it replaces each component of `x`
 for which `f` is truthy with `y`: `Replaceif,0 (mod,2)` on `[1 2 3 4]` is `[0 2 0 4]`; `Replaceif.vec` replaces vectors.
-`Select f` (`Lambda Switch [{_f kestrel kite}]`) is dyadic: it returns `x` when `f` on `x` and `y` is `0`, and `y` when it is `1`:
+`Select f` (`Lambda Switch.comp [{_f kestrel kite}]`) is dyadic: it returns `x` when `f` on `x` and `y` is `0`, and `y` when it is `1`:
 `Select greater` is `min` for scalars, and `Reduce Select less` on `[3 9 2]` is `9`. `f` must return a scalar.
+`Select.comp f` selects per component: it calls `f` on each pair of components of `x` and `y`, whose frames broadcast, and takes the component of `x` or `y`:
+`Select.r less` on `[1 7 3]` and `[4 5 6]` is `[4 7 6]`, and `Select.vec {sum |psi less}` on `[1_2 3_4]` and `[0_0]` is `[1_2 3_4]`.
 
 `[{ ... }]` holds the arguments of a HOF that takes three or more: `Fanout`, `Recurse`, `Match` and `Switch`.
 Each item is one function or value, so a combination of functions needs its own scope: `[{sum (sort first) Reduce mul}]`.
@@ -88,7 +90,7 @@ with the first format string that matches and applies that string's function to 
 
 `Switch [{makeindex f0 f1 f2 ...}]` takes functions of one arity, monadic or dyadic, and has that arity. It calls `makeindex`,
 which must return a scalar index, then calls the function at that index with the same arguments:
-`Switch [{less add sub}]` on `5` and `3` is `8`. `Switchuiua yes no` is the uiua-style switch, selecting by a boolean `y`, per row.
+`Switch [{less add sub}]` on `5` and `3` is `8`. `Switch.comp` switches per component: a dyadic switch on each pair of components of `x` and `y`, a monadic one on each component of `x`. `Switchuiua yes no` is the uiua-style switch, selecting by a boolean `y`, per row.
 
 `Each f` with a dyadic `f` maps over the elements of `x`, passing the whole `y` to every call: `Each add` on `[1 2 3]` and `10` is `[11 12 13]`.
 

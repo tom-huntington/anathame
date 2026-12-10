@@ -856,6 +856,10 @@ fn componentOperation(memory: *ReservedBumpAllocator, c: @FieldType(@import("par
     if (x.tuple != null and ((c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "indexin")) or
         (c.function.* == .partial and std.mem.eql(u8, c.function.partial.name, "indexin"))))
         return @import("builtins/axis_polymorphic.zig").indexinComponents(memory.allocator(), x, if (c.function.* == .partial) c.function.partial.argument else y, 1);
+    if (c.function.* == .switch_list) {
+        if (c.type_shape.len != 0) return error.InvalidComponent;
+        return hofs.switchComponents(memory, x, y, c.function, selected_dimensions orelse return error.InvalidComponent);
+    }
     if (x.tuple != null) return expectedArray("component", x);
     if (x.shape.len < c.type_shape.len or
         !std.mem.eql(usize, x.shape[x.shape.len - c.type_shape.len ..], c.type_shape)) return error.ShapeMismatch;
