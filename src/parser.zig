@@ -58,9 +58,10 @@ pub const Instruction = union(enum) {
     reduce: *const Instruction,
     fold: *const Instruction,
     map_accum: struct { map: *const Instruction, update: ?*const Instruction },
-    /// `ShortestPaths neighbors goal`: Dijkstra from the argument to every node where `goal` is truthy, returning all shortest paths.
-    /// `Astar [{neighbors goal heuristic}]`: the same, searched with A* guided by `heuristic`.
-    shortest_path: struct { neighbors: *const Instruction, goal: *const Instruction, heuristic: ?*const Instruction = null },
+    /// `Paths [{neighbors goal}]`: Dijkstra from the argument to every node where `goal` is truthy, returning all shortest paths.
+    /// `Paths [{neighbors goal heuristic}]`: the same, searched with A* guided by `heuristic`.
+    /// `Path [{...}]` (`first`) stops at the first goal reached and returns one shortest path.
+    shortest_path: struct { neighbors: *const Instruction, goal: *const Instruction, heuristic: ?*const Instruction = null, first: bool = false },
     recurse: struct { base: *const Instruction, children: *const Instruction, combine: *const Instruction, child_indices: bool = false },
     repeat: struct { first: *const Instruction, second: ?*const Instruction = null, count: ?Value = null, check: bool = false },
     stencil: struct { function: *const Instruction },
@@ -1438,10 +1439,10 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
                 .{ .map_fold = .{ .function = function, .identity = identity } }
             else
                 .{ .map_scan = .{ .function = function, .identity = identity } });
-        } else if (std.mem.eql(u8, name, "Astar")) {
+        } else if (std.mem.eql(u8, name, "Paths") or std.mem.eql(u8, name, "Path")) {
             const functions = try popArguments(&result, name);
-            if (functions.len != 3) {
-                std.debug.print("`Astar [{{neighbors goal heuristic}}]` takes three functions, not {d}.\n", .{functions.len});
+            if (functions.len != 2 and functions.len != 3) {
+                std.debug.print("`{s} [{{neighbors goal}}]` or `{s} [{{neighbors goal heuristic}}]` takes two or three functions, not {d}.\n", .{ name, name, functions.len });
                 return error.WrongNumberOfArguments;
             }
             var dyadic = false;
@@ -1451,27 +1452,14 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
                 try requireListArity(function, name, arity);
                 dyadic = dyadic or arity == 2;
             }
-            var bound: Instruction = .{ .shortest_path = .{ .neighbors = &functions[0], .goal = &functions[1], .heuristic = &functions[2] } };
+            var bound: Instruction = .{ .shortest_path = .{
+                .neighbors = &functions[0],
+                .goal = &functions[1],
+                .heuristic = if (functions.len == 3) &functions[2] else null,
+                .first = std.mem.eql(u8, name, "Path"),
+            } };
             if (instruction == .partial) {
                 if (!dyadic) return error.WrongNumberOfArguments;
-                const function = try a.create(Instruction);
-                function.* = bound;
-                bound = .{ .applied = .{ .function = function, .argument = instruction.partial.argument } };
-            }
-            try result.append(a, bound);
-        } else if (std.mem.eql(u8, name, "ShortestPaths")) {
-            const neighbors = result.pop() orelse return error.ExpectedFunction;
-            const goal = result.pop() orelse return error.ExpectedFunction;
-            const neighbors_arity = @import("runtime.zig").functionArity(neighbors);
-            const goal_arity = @import("runtime.zig").functionArity(goal);
-            if (isValue(neighbors) or isValue(goal) or neighbors_arity == null or goal_arity == null or neighbors_arity.? > 2 or goal_arity.? > 2) return error.ExpectedFunction;
-            const neighbors_ptr = try a.create(Instruction);
-            neighbors_ptr.* = neighbors;
-            const goal_ptr = try a.create(Instruction);
-            goal_ptr.* = goal;
-            var bound: Instruction = .{ .shortest_path = .{ .neighbors = neighbors_ptr, .goal = goal_ptr } };
-            if (instruction == .partial) {
-                if (neighbors_arity != 2 and goal_arity != 2) return error.WrongNumberOfArguments;
                 const function = try a.create(Instruction);
                 function.* = bound;
                 bound = .{ .applied = .{ .function = function, .argument = instruction.partial.argument } };

@@ -101,12 +101,14 @@ so a matrix result among vector results is split into its rows.
 
 No raw loops. `Reduce` is Haskell's foldl1, `Partials` is scanl1.
 
-`ShortestPaths neighbors goal` is Uiua's `path`: it finds every shortest path from its argument, the start node, to a node for which `goal` returns non-zero.
+`Paths [{neighbors goal}]` is Uiua's `path`: it finds every shortest path from its argument, the start node, to a node for which `goal` returns non-zero.
 `neighbors` returns the neighboring nodes as the rows of an array, or a tuple `(nodes, costs)`; without costs every step costs 1. Costs must not be negative, and a scalar cost applies to every neighbor.
-Without costs the result is the paths stacked, shape `{paths, length, ...node}`: `[0 0] |> ShortestPaths (add,[0_1 1_0 0_-1 -1_0]) (equals,[1 2] Reduce and)` gives the 3 paths of length 4.
+Without costs the result is the paths stacked, shape `{paths, length, ...node}`: `[0 0] |> Paths [{(add,[0_1 1_0 0_-1 -1_0]) (equals,[1 2] Reduce and)}]` gives the 3 paths of length 4.
 With costs it is the tuple `(path1, …, pathN, cost)`, as the paths may differ in length. When no goal is reachable it is just `(∞)`.
-If either function is dyadic, `ShortestPaths` is dyadic and passes its second argument to it: `ShortestPaths,[1 2] (add,[0_1 1_0 0_-1 -1_0]) {equals Reduce and}`.
-`Astar [{neighbors goal heuristic}]` is the same search using A*, like Uiua's `path` with three functions. `heuristic` returns an estimate of the cost from a node to a goal; it must not overestimate, or a shortest path may be missed: `[0 0] |> Astar [{(add,[0_1 1_0 0_-1 -1_0]) (equals,[1 2] Reduce and) (sub,[1 2] abs Reduce add)}]`.
+If any function is dyadic, `Paths` is dyadic and passes its second argument to it: `Paths,[1 2] [{(add,[0_1 1_0 0_-1 -1_0]) {equals Reduce and}}]`.
+With a third function, `Paths [{neighbors goal heuristic}]` searches with A*, like Uiua's `path` with three functions. `heuristic` returns an estimate of the cost from a node to a goal; it must not overestimate, or a shortest path may be missed: `[0 0] |> Paths [{(add,[0_1 1_0 0_-1 -1_0]) (equals,[1 2] Reduce and) (sub,[1 2] abs Reduce add)}]`.
+`Path [{...}]` takes the same two or three functions but stops at the first goal it reaches, like Uiua's `first path`: the result is one shortest path, shape `{length, ...node}`, or with costs the tuple `(path, cost)`.
+When no goal is reachable it is an empty path, with costs `(path, ∞)`. As it need not find every tie, it can be much faster than `Paths`.
 `Stencil,n f` applies `f` to each window of `n` rows (a dyadic `f` takes adjacent rows). The size may also be a vector `[h w]` of window sizes over the trailing axes (stride 1), with leading axes a frame as in `Overlap`,
 or a matrix `[sizes strides]`: `Stencil,[3_3 2_2] id` on shape `{2,13,13}` is shape `{2,6,6,3,3}`; a one-row matrix `[[h w]]` uses the sizes as the strides (chunking).
 `Overlap f` is a generic overlap-add, the inverse of `Stencil`. It is dyadic: its second argument is a vector of strides, one per window axis,
