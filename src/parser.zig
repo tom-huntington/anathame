@@ -104,6 +104,7 @@ pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
     .{ "Pairwise", "Lambda Stencil,2 _f" },
     .{ "Replaceif", "Lambda \\lambda Each.comp _f |s Switchuiua identity kite,_y" },
     .{ "Sort.by", "Lambda\\ _f rise |s select" },
+    .{ "Select", "Lambda Switch [{_f kite kestrel}]" },
     .{ "combinations", "\\lambda Tuples.comp,_y less" },
     .{ "all", "Fold,1 and" },
     .{ "any", "Fold,0 or" },
