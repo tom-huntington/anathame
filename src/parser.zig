@@ -1046,6 +1046,7 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
     }
     var result_arity: ?usize = null;
     var combinator_name: []const u8 = "";
+    var first_combinator = true;
     for (body) |instruction| {
         if (instruction == .superposition) {
             for (instruction.superposition.branches) |branch| try validateCombinatorArity(branch, declared);
@@ -1060,9 +1061,14 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
                 result_arity = 2;
                 combinator_name = @tagName(instruction.combinator.kind);
             },
-            .b => {},
+            // A leading |b makes a monadic function; after another combinator it continues that combinator's chain.
+            .b => if (first_combinator) {
+                result_arity = 1;
+                combinator_name = "b";
+            },
             .w, .c => return error.InvalidSyntax,
         }
+        first_combinator = false;
     }
     if (result_arity) |arity| if (arity != declared) {
         std.debug.print("WrongNumberOfArguments: combinator |{s} makes a function of {d} argument(s), but its scope declares {d}.\n  () and \\ declare monadic scopes, {{}} and \\\\ dyadic ones.\n", .{ combinator_name, arity, declared });
