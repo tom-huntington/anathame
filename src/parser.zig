@@ -13,6 +13,8 @@ pub const Instruction = union(enum) {
     reshape_fill: *const Instruction,
     /// `pickor,fallback`: pick, or `fallback` when an index is out of range.
     pick_or: *const Instruction,
+    /// `rotate.fill,amount,fill`: rotate, shifting in `fill` instead of wrapping.
+    rotate_fill: *const Instruction,
     partition: *const Instruction,
     split: *const Instruction,
     sort_with: *const Instruction,
@@ -628,7 +630,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             const selected_component = if (previous.* == .component) previous.component else null;
             if (selected_component) |c| previous.* = c.function.*;
             const name = if (previous.* == .primitive) previous.primitive else "";
-            if (previous.* != .primitive and previous.* != .scope and previous.* != .pad and previous.* != .reshape_fill and previous.* != .pick_or and previous.* != .triadic_applied) return error.ExpectedFunction;
+            if (previous.* != .primitive and previous.* != .scope and previous.* != .pad and previous.* != .reshape_fill and previous.* != .pick_or and previous.* != .rotate_fill and previous.* != .triadic_applied) return error.ExpectedFunction;
             if (previous.* == .scope and previous.scope.arity != 2) return error.WrongNumberOfArguments;
             const is_filled = previous.* == .primitive and isFilledTriadic(name);
             if (previous.* == .primitive and !is_filled and try @import("primitives.zig").requireArity(name) != 2) return error.WrongNumberOfArguments;
@@ -1941,12 +1943,13 @@ fn isTriadic(instruction: Instruction) bool {
 
 /// Triadic primitives whose last argument, the fill, is bound with `,` to make a dyadic function.
 fn isFilledTriadic(name: []const u8) bool {
-    return std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill") or std.mem.eql(u8, name, "pickor");
+    return std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill") or std.mem.eql(u8, name, "pickor") or std.mem.eql(u8, name, "rotate.fill");
 }
 
 fn filledTriadic(name: []const u8, fill: *const Instruction) Instruction {
     if (std.mem.eql(u8, name, "pad")) return .{ .pad = fill };
     if (std.mem.eql(u8, name, "reshape.fill")) return .{ .reshape_fill = fill };
+    if (std.mem.eql(u8, name, "rotate.fill")) return .{ .rotate_fill = fill };
     return .{ .pick_or = fill };
 }
 

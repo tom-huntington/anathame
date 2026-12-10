@@ -512,6 +512,14 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             retain_x = false;
             continue;
         }
+        if (instruction == .rotate_fill) {
+            const fill = try evaluateScope(memory, &.{instruction.rotate_fill.*}, first_argument, second_argument);
+            const temporary = try @import("builtins/rotate.zig").rotateFill(memory.allocator(), first_argument, second_argument, fill);
+            result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
+            first_function = false;
+            retain_x = false;
+            continue;
+        }
         if (instruction == .pick_or) {
             const fallback = try evaluateScope(memory, &.{instruction.pick_or.*}, first_argument, second_argument);
             const temporary = @import("builtins/axis_monomorphic.zig").pick(memory.allocator(), first_argument, second_argument) catch |err| switch (err) {
@@ -601,7 +609,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
     return switch (instruction) {
         .component => |c| functionArity(c.function.*),
         .primitive => |name| @import("primitives.zig").arity(name),
-        .pad, .reshape_fill, .pick_or, .each_fill, .each_dyadic => 2,
+        .pad, .reshape_fill, .pick_or, .rotate_fill, .each_fill, .each_dyadic => 2,
         .partial, .applied, .dynamic_applied => 1,
         .debug, .debugshape, .debugstr, .debugcomplex => |f| functionArity(f.*),
         .print => |p| functionArity(p.function.*),
