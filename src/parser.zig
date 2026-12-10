@@ -590,8 +590,15 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             // `pad^a,f` is x -> pad(a, x, f), the same as `pad,f^a`.
             const filled_name: ?[]const u8 = if (previous.* == .primitive and isFilledTriadic(previous.primitive)) previous.primitive else null;
             if (filled_name == null and @import("runtime.zig").functionArity(previous.*) != 2) return error.WrongNumberOfArguments;
-            const argument = (try lexer.next()) orelse return error.ExpectedLiteral;
-            const parsed_argument = (try valueExpression(a, lexer, argument, names, caret_argument)) orelse return error.ExpectedLiteral;
+            const argument = (try lexer.next()) orelse {
+                reportAt(token, "ExpectedLiteral: `^` expects a value to bind as the first argument, but found the end of the input\n", .{});
+                return error.ExpectedLiteral;
+            };
+            const parsed_argument = (try valueExpression(a, lexer, argument, names, caret_argument)) orelse {
+                reportAt(argument, "ExpectedLiteral: `^` expects a value to bind as the first argument, but found `{s}`\n", .{argument});
+                if (isKeyword(argument, "_x") or isKeyword(argument, "_y") or isKeyword(argument, "_z")) std.debug.print("`{s}` is a placeholder: it is only defined in the body of a placeholder lambda (`lambda`, `lambda\\`, `\\lambda`, ...).\n", .{argument});
+                return error.ExpectedLiteral;
+            };
             if (filled_name) |name| {
                 const separator = try lexer.next();
                 if (separator == null or !std.mem.eql(u8, separator.?, ",")) {
