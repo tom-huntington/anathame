@@ -1232,7 +1232,14 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
             const primitives = @import("primitives.zig");
             const inverse: Instruction = switch (transform) {
                 .primitive => |primitive| .{ .primitive = primitives.inverses.get(primitive) orelse return error.NoInverse },
-                .partial => |partial| if (primitives.partial_inverses.get(partial.name)) |inverse_name|
+                .partial => |partial| if (std.mem.eql(u8, partial.name, "transpose")) blk: {
+                    // `transpose,p` is undone by `transpose` bound to the inverse permutation of `p`.
+                    const axes = @import("builtins/axis_polymorphic.zig").permutationAxes(a, partial.argument) catch return error.NoInverse;
+                    const data = try a.alloc(f64, axes.len);
+                    for (axes, 0..) |axis, position| data[axis] = @floatFromInt(position);
+                    const shape = try a.dupe(usize, &.{axes.len});
+                    break :blk .{ .partial = .{ .name = "transpose", .argument = .{ .data = data, .shape = shape } } };
+                } else if (primitives.partial_inverses.get(partial.name)) |inverse_name|
                     .{ .partial = .{ .name = inverse_name, .argument = partial.argument } }
                 else if (primitives.anti_inverses.get(partial.name)) |inverse_name| blk: {
                     // An anti inverse binds the constant to the other argument: `log,b` is undone by `Flip,b power`.

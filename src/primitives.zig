@@ -2,7 +2,6 @@ const std = @import("std");
 const Value = @import("runtime.zig").Value;
 pub const Function = *const fn (std.mem.Allocator, Value, Value) anyerror!Value;
 pub const inverses = std.StaticStringMap([]const u8).initComptime(.{
-    .{ "transpose", "transpose" },
     .{ "base10", "antibase10" },
     .{ "antibase10", "base10" },
 });
@@ -50,7 +49,7 @@ pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "not") or std.mem.eql(u8, name, "negate") or std.mem.eql(u8, name, "sign") or std.mem.eql(u8, name, "inv") or std.mem.eql(u8, name, "round") or std.mem.eql(u8, name, "ceil")) return 1;
     if (std.mem.eql(u8, name, "sort") or std.mem.eql(u8, name, "lexisort")) return 1;
     if (std.mem.eql(u8, name, "first") or std.mem.eql(u8, name, "second")) return 1;
-    if (std.mem.eql(u8, name, "transpose") or std.mem.eql(u8, name, "last.row") or std.mem.eql(u8, name, "pseudoinverse")) return 1;
+    if (std.mem.eql(u8, name, "last.row") or std.mem.eql(u8, name, "pseudoinverse")) return 1;
     if (std.mem.eql(u8, name, "reverse") or std.mem.eql(u8, name, "deshape") or std.mem.eql(u8, name, "deshape.mat") or std.mem.eql(u8, name, "deshape.block") or std.mem.eql(u8, name, "deshape.cell")) return 1;
     if (std.mem.eql(u8, name, "base10") or std.mem.eql(u8, name, "antibase10")) return 1;
     if (std.mem.eql(u8, name, "ints") or std.mem.eql(u8, name, "ints2d") or std.mem.eql(u8, name, "digits") or std.mem.eql(u8, name, "digits2d")) return 1;
@@ -76,7 +75,7 @@ pub fn arity(name: []const u8) ?usize {
         .{ "regex.all", {} },        .{ "regex.first", {} },  .{ "convolve.same", {} },  .{ "convolve.valid", {} },  .{ "convolve.full", {} },
         .{ "cartesian_pow", {} },    .{ "compare", {} },      .{ "cons", {} },           .{ "case", {} },            .{ "power", {} },
         .{ "log", {} },              .{ "replace", {} },      .{ "unsqueeze", {} },      .{ "fixrank", {} },         .{ "antiformat", {} },
-        .{ "antiformat.empty", {} }, .{ "format", {} },        .{ "rotate", {} },
+        .{ "antiformat.empty", {} }, .{ "format", {} },        .{ "rotate", {} },          .{ "transpose", {} },
     });
     if (dyadic.has(name)) return 2;
     // Every registered product variant takes two arrays.
@@ -414,7 +413,7 @@ pub fn lookup(name: []const u8) ?Function {
     inline for (.{ pervasives, axis_polymorphic, axis_monomorphic }) |implementations| {
         inline for (comptime std.meta.declarations(implementations)) |decl| {
             // `*Components` take an extra component rank and are reached through `.component` syntax.
-            if (comptime std.mem.endsWith(u8, decl, "Components") or std.mem.eql(u8, decl, "arrayShape") or std.mem.eql(u8, decl, "extractNumbers") or std.mem.eql(u8, decl, "reshapeFill") or std.mem.eql(u8, decl, "broadcastZip")) continue;
+            if (comptime std.mem.endsWith(u8, decl, "Components") or std.mem.eql(u8, decl, "arrayShape") or std.mem.eql(u8, decl, "extractNumbers") or std.mem.eql(u8, decl, "reshapeFill") or std.mem.eql(u8, decl, "broadcastZip") or std.mem.eql(u8, decl, "permutationAxes")) continue;
             if (std.mem.eql(u8, name, decl)) return &@field(implementations, decl);
         }
     }

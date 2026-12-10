@@ -146,6 +146,7 @@ A `_` after a name or number is a strand separator, so strand placeholders as `_
 A shape of rank 2 instead gives a `start end` pair for each leading axis, the number of cells to add before and after it, and a negative amount trims: `pad,[1_2],0` on `[1 2 3]` is `[0 1 2 3 0 0]`, `pad,[1_-1],0` is `[0 1 2]`, and `pad,[1_0 -1_1],9` adds a row of `9`s above a matrix, drops its first column and adds a column of `9`s at the end.
 `rotate` rotates each trailing vector left: `rotate,1` on `[1 2 3 4]` is `[2 3 4 1]` and `rotate,-1` is `[4 1 2 3]`. A vector of amounts rotates that many trailing axes, so `rotate,[1 2]` rotates a matrix's rows by 1 and its columns by 2.
 `rotate.fill` shifts in a scalar fill, its third argument, instead of wrapping: `rotate.fill,1,0` on `[1 2 3 4]` is `[2 3 4 0]`.
+`transpose` reorders axes by a permutation with one entry per axis: axis `i` of the result is axis `p[i]` of the argument, so `transpose,[1 0]` transposes a matrix and `transpose,[1 2 0]` moves the first axis of a rank 3 array to the end. Under `ApplyUnder` it is undone by the inverse permutation.
 `slice` is the getter: `slice,[: 1]` returns the second column of a matrix.
 An index of rank 2 gives a `start end` range for every axis (one row per axis, exactly as many rows as the array has axes) and keeps every axis: `slice,[1_3 0_2]` is rows 1 and 2, columns 0 and 1. The end is exclusive, a negative bound counts from the end, and `:` is an open bound: `slice,[1_: :_-1]`.
 

@@ -84,7 +84,7 @@ test "day 5" {
     //_ = example;
     //const input = @embedFile("day5input.txt");
     try expected_result(example,
-        \\ part1 =\ split.first,"\n\n" Unc d2{(ints reshape,[inf 2] ) ints Table Flip in.closed} \ transpose Reduce or sum
+        \\ part1 =\ split.first,"\n\n" Unc d2{(ints reshape,[inf 2] ) ints Table Flip in.closed} \ transpose,[1 0] Reduce or sum
         \\ part2 =\ split.first,"\n\n" first ints reshape,[inf 2] sort.vec MapAccum,0 {m, [a b] -> a m |> max rsub,b+1 max,0  } {m, [a b] -> b m |> add,1 |delta max } sum
         \\ \ part1 ** part2
     , "[3 14]", @src());
@@ -98,8 +98,8 @@ test "day 6" {
         \\$ *   +   *   +  
     ,
         \\ parseops =\ (split,@\n last.row \ not_eq,@ |s Partition equals,@* deshape )
-        \\ parsep1 =\ ints2d transpose
-        \\ parsep2 =\ split,@\n transpose \ equals,32 Reduce and not |s Partition id \ ints squeeze
+        \\ parsep1 =\ ints2d transpose,[1 0]
+        \\ parsep2 =\ split,@\n transpose,[1 0] \ equals,32 Reduce and not |s Partition id \ ints squeeze
         \\ \ parsep1**parsep2 |phi parseops Switchuiua (Reduce add) (Reduce mul) sum
     , "[4277556 3263827]", @src());
 }
@@ -165,7 +165,7 @@ test "day 8" {
     try expected_result(input_env.@"0",
         \\ all_edges =\ length iota combinations,2
         \\ num_closest env=
-        \\ part1 =\ ints2d \ all_edges |s select Reduce.r3 distance rise take,num_closest |phi all_edges Flip select adjacency_matrix \ transpose |sig or \ shape eye |sig or \ Fix mul.mat.boolean deduplicate.vec sum sort take,-3 Reduce mul
+        \\ part1 =\ ints2d \ all_edges |s select Reduce.r3 distance rise take,num_closest |phi all_edges Flip select adjacency_matrix \ transpose,[1 0] |sig or \ shape eye |sig or \ Fix mul.mat.boolean deduplicate.vec sum sort take,-3 Reduce mul
         \\ part2 =\ ints2d \ Join Table quadrance (Fix mul.mat.minmax deshape Reduce max |s indexin.mat) |s select first Unc mul
         \\ \ part1 ** part2
     , "[40 25272]", @src());
@@ -186,7 +186,7 @@ test "day 9" {
         \\ area =\ Unc.vec {sub abs} add,1 Unc mul
         \\ part1 =\ ints2d combinations.vec,2 area Reduce max
         \\ proj =\ area negate
-        \\ normalize =\ ApplyUnder sort transpose
+        \\ normalize =\ ApplyUnder sort transpose,[0 2 1]
         \\ optimize =\ Sort.by proj
         \\ part2 =\ ints2d \ first.vec |s join \ Pairwise couple.vec optimize normalize |phi (combinations.vec,2 optimize normalize) \\ green -> Find.mat ([[p q] [r s]] -> green |> MapFold.mat and (([[x y] [u v]] -> p<u && q<v && r>x && s>y ) not)  ) area
         \\ \ part1 ** part2

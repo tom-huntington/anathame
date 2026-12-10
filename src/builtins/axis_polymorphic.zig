@@ -1333,22 +1333,61 @@ pub fn antibase(a: std.mem.Allocator, x: Value, bases: Value) !Value {
     return .{ .data = data, .shape = try a.dupe(usize, shape) };
 }
 
-/// Swap the two innermost axes independently in each outer cell.
-pub fn transpose(a: std.mem.Allocator, x: Value, _: Value) !Value {
-    if (x.tuple != null) return error.InvalidInput;
-    if (x.shape.len < 2) return x;
-    const shape = try a.dupe(usize, x.shape);
-    const rows = shape[shape.len - 2];
-    const cols = shape[shape.len - 1];
-    shape[shape.len - 2] = cols;
-    shape[shape.len - 1] = rows;
+/// Reorder the axes of `x`: axis `i` of the result is axis `permutation[i]` of `x`, so
+/// `transpose,[1 0]` transposes a matrix. The permutation has one entry per axis of `x`.
+pub fn transpose(a: std.mem.Allocator, x: Value, permutation: Value) !Value {
+    if (x.tuple != null or permutation.tuple != null) return error.InvalidInput;
+    const axes = try permutationAxes(a, permutation);
+    const rank = x.shape.len;
+    if (axes.len != rank) return error.InvalidInput;
+    const strides = try a.alloc(usize, rank);
+    var step: usize = 1;
+    var axis = rank;
+    while (axis > 0) {
+        axis -= 1;
+        strides[axis] = step;
+        step *= x.shape[axis];
+    }
+    const shape = try a.alloc(usize, rank);
+    const permuted_strides = try a.alloc(usize, rank);
+    for (axes, shape, permuted_strides) |source, *size, *source_stride| {
+        size.* = x.shape[source];
+        source_stride.* = strides[source];
+    }
     const data = try a.alloc(f64, x.data.len);
-    for (data, 0..) |*item, i| {
-        const cell_size = rows * cols;
-        const offset = i % cell_size;
-        item.* = x.data[i / cell_size * cell_size + offset % rows * cols + offset / rows];
+    const index = try a.alloc(usize, rank);
+    @memset(index, 0);
+    var source_offset: usize = 0;
+    for (data) |*item| {
+        item.* = x.data[source_offset];
+        var i = rank;
+        while (i > 0) {
+            i -= 1;
+            index[i] += 1;
+            source_offset += permuted_strides[i];
+            if (index[i] < shape[i]) break;
+            source_offset -= index[i] * permuted_strides[i];
+            index[i] = 0;
+        }
     }
     return .{ .data = data, .shape = shape };
+}
+
+/// Check that `permutation` is a vector holding each of `0..n` once, and return it as axis indices.
+pub fn permutationAxes(a: std.mem.Allocator, permutation: Value) ![]usize {
+    if (permutation.tuple != null or permutation.shape.len != 1) return error.InvalidInput;
+    const n = permutation.data.len;
+    const axes = try a.alloc(usize, n);
+    const seen = try a.alloc(bool, n);
+    defer a.free(seen);
+    @memset(seen, false);
+    for (permutation.data, axes) |number, *axis| {
+        if (!std.math.isFinite(number) or number < 0 or @trunc(number) != number or number >= @as(f64, @floatFromInt(n))) return error.InvalidInput;
+        axis.* = @intFromFloat(number);
+        if (seen[axis.*]) return error.InvalidInput;
+        seen[axis.*] = true;
+    }
+    return axes;
 }
 
 /// Parse Unicode code points as a number or a rectangular nested array literal.

@@ -1,4 +1,4 @@
-solve =𝓌\\ barcode -> length iota inc Find (couple^inf reshape.fill^barcode,@? transpose Each.vec (Filter not_eq,@? all_equal ) all )
+solve =𝓌\\ barcode -> length iota inc Find (couple^inf reshape.fill^barcode,@? transpose,[1 0] Each.vec (Filter not_eq,@? all_equal ) all )
 part1 =\ lines Each solve sum
 part2 =\ Filter not_eq,@\n solve
 \ part1∗part2
