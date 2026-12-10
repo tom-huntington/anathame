@@ -1,14 +1,13 @@
 
 
 taxicab = [1_0 0_1 -1_0 0_-1]
-robot =\λ ShortestPath (add,taxicab Filter.vec (pick^𝕪 not_eq,@# )) ( pick^𝕪 equals,@@ ) squeeze shape first dec 
-region =\ lines 𝓌\λ equals,@S where Each.block robot,𝕪 sum
-\ paragraphs Each region product
+robot =\λ ShortestPath (Each.vec add,taxicab Filter.vec (pick^𝕪 not_eq,@# )) ( pick^𝕪 equals,@@ all ) squeeze shape first dec 
+region =\ lines 𝓌\λ equals,@S where debug robot,𝕪 #sum
+\ paragraphs first.block region #product
 
 # std imports
 # Filter = Λ\ 𝕗 |𝓈 keep.comp
+# all = Fold,1 and
 # dec = sub,1
 # lines = split,@\n
-# sum = Fold.comp,0 add
 # paragraphs = split,"\n\n" 
-# product = Reduce mul
