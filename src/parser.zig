@@ -1686,6 +1686,22 @@ fn valueExpression(a: std.mem.Allocator, lexer: *Lexer, token: []const u8, names
             } });
         }
         if (std.mem.eql(u8, token, "(")) {
+            // `(arg1 arg2 |> f g)` is a pipeline value.
+            var look = lexer.*;
+            var depth: usize = 0;
+            while (try look.next()) |t| {
+                if (depth == 0 and std.mem.eql(u8, t, ")")) break;
+                if (depth == 0 and std.mem.eql(u8, t, "|>")) {
+                    const body = try sequence(a, lexer, ")", false, true, names);
+                    if (body.len != 1) return error.InvalidSyntax;
+                    break :blk if (body[0] == .scope) .{ .literal = try @import("runtime.zig").evaluateConstant(a, body[0]) } else body[0];
+                }
+                if (isOpen(t)) depth += 1;
+                if (isClose(t)) {
+                    if (depth == 0) break;
+                    depth -= 1;
+                }
+            }
             const next = (try lexer.next()) orelse return error.ExpectedLiteral;
             const inner = (try valueExpression(a, lexer, next, names, 0)) orelse return error.ExpectedLiteral;
             const close = (try lexer.next()) orelse return error.InvalidSyntax;
