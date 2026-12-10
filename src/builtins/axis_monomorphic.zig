@@ -725,8 +725,13 @@ pub fn adjacency_matrix(a: std.mem.Allocator, value: Value, unused: Value) !Valu
 }
 
 /// Dimension sizes as a vector, as in Uiua; scalars have an empty shape.
+/// A tuple is a rank 1 array of heterogeneous elements, so its shape is its length.
 pub fn arrayShape(a: std.mem.Allocator, value: Value, _: Value) !Value {
-    if (value.tuple != null) return error.ExpectedArray;
+    if (value.tuple) |items| {
+        const data = try a.dupe(f64, &.{@floatFromInt(items.len)});
+        errdefer a.free(data);
+        return .{ .data = data, .shape = try a.dupe(usize, &.{1}) };
+    }
     const data = try a.alloc(f64, value.shape.len);
     errdefer a.free(data);
     for (value.shape, data) |dimension, *item| item.* = @floatFromInt(dimension);

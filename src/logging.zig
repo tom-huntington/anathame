@@ -77,6 +77,7 @@ pub fn printShapes(x: Value, y: ?Value, prefix: ?[]const u8) !void {
 }
 
 fn writeShape(writer: *std.Io.Writer, value: Value) !void {
+    if (value.tuple) |items| return writer.print("[{d}]", .{items.len});
     try writer.writeAll("[");
     for (value.shape, 0..) |dimension, i| {
         if (i > 0) try writer.writeAll(" ");
