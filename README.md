@@ -102,7 +102,7 @@ so a matrix result among vector results is split into its rows.
 No raw loops. `Reduce` is Haskell's foldl1, `Partials` is scanl1.
 
 `ShortestPath neighbors goal` is Uiua's `path`: it finds every shortest path from its argument, the start node, to a node for which `goal` returns non-zero.
-`neighbors` returns the neighboring nodes as the rows of an array, or a tuple `(costs, nodes)`; without costs every step costs 1. Costs must not be negative, and a scalar cost applies to every neighbor.
+`neighbors` returns the neighboring nodes as the rows of an array, or a tuple `(nodes, costs)`; without costs every step costs 1. Costs must not be negative, and a scalar cost applies to every neighbor.
 Without costs the result is the paths stacked, shape `{paths, length, ...node}`: `[0 0] |> ShortestPath (add,[0_1 1_0 0_-1 -1_0]) (equals,[1 2] Reduce and)` gives the 3 paths of length 4.
 With costs it is the tuple `(paths, cost)`, with `paths` a tuple, as the paths may differ in length. When no goal is reachable the paths are empty and the cost is `∞`.
 If either function is dyadic, `ShortestPath` is dyadic and passes its second argument to it: `ShortestPath,[1 2] (add,[0_1 1_0 0_-1 -1_0]) {equals Reduce and}`.

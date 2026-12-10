@@ -1382,7 +1382,7 @@ pub fn recurse(memory: *ReservedBumpAllocator, initial: Value, functions: @Field
 
 /// `ShortestPath neighbors goal`: Dijkstra from `x` to every node for which `goal` is truthy.
 /// `neighbors` returns the neighboring nodes as the rows of an array (or a single node),
-/// or a tuple `(costs, nodes)`; without costs every edge costs 1. Dyadic operands receive `y`.
+/// or a tuple `(nodes, costs)`; without costs every edge costs 1. Dyadic operands receive `y`.
 /// Without costs, the result is every shortest path stacked, shape `{paths, length, ...node}`;
 /// with costs, it is the tuple `(paths, cost)`, where `paths` is a tuple, as paths may differ in length.
 /// When no goal is reachable, the paths are empty and the cost is infinite.
@@ -1466,11 +1466,11 @@ pub fn shortestPath(memory: *ReservedBumpAllocator, x: Value, y: Value, function
         var edge_costs: Value = .{ .data = &.{1} };
         if (result.tuple) |items| {
             if (items.len != 2 or items[0].tuple != null or items[1].tuple != null) {
-                std.debug.print("ShortestPath: the neighbors function must return the nodes, or a tuple (costs, nodes)\n", .{});
+                std.debug.print("ShortestPath: the neighbors function must return the nodes, or a tuple (nodes, costs)\n", .{});
                 return error.InvalidShortestPathNode;
             }
-            edge_costs = items[0];
-            neighbors = items[1];
+            edge_costs = items[1];
+            neighbors = items[0];
         }
         const single = neighbors.data.len > 0 and neighbors.shape.len == rank;
         if (neighbors.data.len > 0 and !single and neighbors.shape.len != rank + 1) {
