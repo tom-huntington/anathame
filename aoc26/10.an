@@ -1,15 +1,14 @@
-
-
 taxicab = [[1_0] [0_1] [-1_0] [0_-1]]
-
-robot =\λ ShortestPath (unsqueeze,0 tile,[4 1 1] \ add,taxicab |𝓈 Select.vec {kite pick^𝕪 not_eq,@# } ) (pick^𝕪 equals,@S all ) shape pick,1
-region =\ lines debug.str 𝓌\λ equals,@@ where robot,𝕪 sum
-\ paragraphs Each region dec #product
+heuristic =\λ sub,(@S 𝕪 |> equals where) abs Reduce.vec max sum
+neighbours =\λ unsqueeze,0 tile,[4 1 1] \ add,taxicab |𝓈 Select.vec {kite pick^𝕪 not_eq,@# }
+robot =\λ Path ⟦ neighbours,𝕪 (pick^𝕪 equals,@S all) heuristic,𝕪 ⟧ shape pick,0
+region =\ lines debug.str 𝓌\λ equals,@@ where robot,𝕪
+\ paragraphs Each region dec product
 
 # std imports
+# sum = Fold.comp,0 add
 # Select = Λ Switch.comp ⟦𝕗 kestrel kite⟧
 # all = Fold,1 and
 # lines = split,@\n
-# sum = Fold.comp,0 add
 # paragraphs = split,"\n\n" 
 # dec = sub,1
