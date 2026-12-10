@@ -104,7 +104,7 @@ No raw loops. `Reduce` is Haskell's foldl1, `Partials` is scanl1.
 `ShortestPaths neighbors goal` is Uiua's `path`: it finds every shortest path from its argument, the start node, to a node for which `goal` returns non-zero.
 `neighbors` returns the neighboring nodes as the rows of an array, or a tuple `(nodes, costs)`; without costs every step costs 1. Costs must not be negative, and a scalar cost applies to every neighbor.
 Without costs the result is the paths stacked, shape `{paths, length, ...node}`: `[0 0] |> ShortestPaths (add,[0_1 1_0 0_-1 -1_0]) (equals,[1 2] Reduce and)` gives the 3 paths of length 4.
-With costs it is the tuple `(paths, cost)`, with `paths` a tuple, as the paths may differ in length. When no goal is reachable the paths are empty and the cost is `∞`.
+With costs it is the tuple `(path1, …, pathN, cost)`, as the paths may differ in length. When no goal is reachable it is just `(∞)`.
 If either function is dyadic, `ShortestPaths` is dyadic and passes its second argument to it: `ShortestPaths,[1 2] (add,[0_1 1_0 0_-1 -1_0]) {equals Reduce and}`.
 `Stencil,n f` applies `f` to each window of `n` rows (a dyadic `f` takes adjacent rows). The size may also be a vector `[h w]` of window sizes over the trailing axes (stride 1), with leading axes a frame as in `Overlap`,
 or a matrix `[sizes strides]`: `Stencil,[3_3 2_2] id` on shape `{2,13,13}` is shape `{2,6,6,3,3}`; a one-row matrix `[[h w]]` uses the sizes as the strides (chunking).

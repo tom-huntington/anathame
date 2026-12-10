@@ -1384,8 +1384,8 @@ pub fn recurse(memory: *ReservedBumpAllocator, initial: Value, functions: @Field
 /// `neighbors` returns the neighboring nodes as the rows of an array (or a single node),
 /// or a tuple `(nodes, costs)`; without costs every edge costs 1. Dyadic operands receive `y`.
 /// Without costs, the result is every shortest path stacked, shape `{paths, length, ...node}`;
-/// with costs, it is the tuple `(paths, cost)`, where `paths` is a tuple, as paths may differ in length.
-/// When no goal is reachable, the paths are empty and the cost is infinite.
+/// with costs, it is the tuple `(path1, …, pathN, cost)`, as paths may differ in length.
+/// When no goal is reachable, it is the paths stacked with none, or with costs the tuple `(∞)`.
 pub fn shortestPath(memory: *ReservedBumpAllocator, x: Value, y: Value, functions: @FieldType(@import("../parser.zig").Instruction, "shortest_path")) anyerror!Value {
     if (x.tuple != null) return error.ExpectedArray;
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -1540,9 +1540,9 @@ pub fn shortestPath(memory: *ReservedBumpAllocator, x: Value, y: Value, function
     }
 
     const result: Value = if (has_costs orelse false) blk: {
-        const items = try cache.alloc(Value, 2);
-        items[0] = .{ .tuple = paths.items };
-        items[1] = .{ .data = try cache.dupe(f64, &.{shortest}) };
+        const items = try cache.alloc(Value, paths.items.len + 1);
+        @memcpy(items[0..paths.items.len], paths.items);
+        items[paths.items.len] = .{ .data = try cache.dupe(f64, &.{shortest}) };
         break :blk .{ .tuple = items };
     } else blk: {
         if (paths.items.len == 0) break :blk .{ .data = &.{}, .shape = try std.mem.concat(cache, usize, &.{ &.{ 0, 0 }, x.shape }) };
