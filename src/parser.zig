@@ -457,7 +457,10 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             try result.append(a, .{ .combinator = .{ .kind = kind, .yeild = yeild } });
             continue;
         };
-        if (yeild) return error.ExpectedFunction;
+        if (yeild) {
+            reportAt(combinator_token, "Expected a combinator such as `|on` after `~>`, found `{s}`.\n", .{combinator_token});
+            return error.ExpectedFunction;
+        }
         if (result.items.len > 0 and result.items[result.items.len - 1] == .combinator and
             (isClose(token) or std.mem.eql(u8, token, "|>"))) return error.ExpectedFunction;
         if (std.mem.eql(u8, token, "|>") or std.mem.eql(u8, token, ":>")) {
