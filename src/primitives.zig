@@ -76,6 +76,7 @@ pub fn arity(name: []const u8) ?usize {
         .{ "cartesian_pow", {} },    .{ "compare", {} },      .{ "cons", {} },           .{ "case", {} },            .{ "power", {} },
         .{ "log", {} },              .{ "replace", {} },      .{ "unsqueeze", {} },      .{ "fixrank", {} },         .{ "antiformat", {} },
         .{ "antiformat.empty", {} }, .{ "format", {} },        .{ "rotate", {} },          .{ "transpose", {} },
+        .{ "tile", {} },
     });
     if (dyadic.has(name)) return 2;
     // Every registered product variant takes two arrays.
@@ -363,6 +364,7 @@ pub const names = [_][]const u8{
     "tan",
     "tanh",
     "tau",
+    "tile",
     "timezone",
     "transpose",
     "try",
@@ -394,6 +396,7 @@ pub fn lookup(name: []const u8) ?Function {
     @setEvalBranchQuota(2000);
     if (std.mem.eql(u8, name, "index")) return &index;
     if (std.mem.eql(u8, name, "rotate")) return &@import("builtins/rotate.zig").rotate;
+    if (std.mem.eql(u8, name, "tile")) return &@import("builtins/tile.zig").tile;
     if (@import("builtins/products.zig").lookup(name)) |function| return function;
     if (std.mem.eql(u8, name, "shape")) return &@import("builtins/axis_monomorphic.zig").arrayShape;
     if (std.mem.startsWith(u8, name, "convolve.")) {
