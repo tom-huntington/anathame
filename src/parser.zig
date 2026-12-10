@@ -398,7 +398,8 @@ fn isPrefixCombinator(lexer: *const Lexer, token: []const u8, names: *const std.
     const kind = std.meta.stringToEnum(Combinator, fmt.asciiName(token)) orelse return false;
     const rest = lexer.source[lexer.offset..];
     if (isMonadicCombinator(kind)) return std.mem.startsWith(u8, rest, "{") or std.mem.startsWith(u8, rest, "\\\\") or
-        std.mem.startsWith(u8, rest, "lambda") or std.mem.startsWith(u8, rest, "λ");
+        std.mem.startsWith(u8, rest, "lambda") or std.mem.startsWith(u8, rest, "λ") or
+        std.mem.startsWith(u8, rest, "\\lambda") or std.mem.startsWith(u8, rest, "\\λ");
     return std.mem.startsWith(u8, rest, "(") or std.mem.startsWith(u8, rest, "{");
 }
 
