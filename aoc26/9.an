@@ -15,9 +15,22 @@ multiplier =\ shape iota Unc {λ λ 1 + 𝕩 + 1000*𝕪}
 unstamp =\ deshape.mat drop,1 stride,2 antibase,2
 score =\ unstamp basee \ multiplier |𝓈 mul
 
-\ lines pad,[1_1 1_1],@# debug.str \ on |φ off couple.mat Each stamp Repeat,∞ combine first.block pad,[-1_-1 -1_-1],@ score total
+#\ lines pad,[1_1 1_1],@# debug.str \ on |φ off couple.mat Each stamp Repeat,∞ combine first.block pad,[-1_-1 -1_-1],@ score total
+
+colorcells =\ shape \ Unc mul iota inc |σ reshape
+colmask =\ shape iota last mod,2
+rowmask =\ shape iota first mod,2
+shifts =\ Fanout ⟦ id rotate.fill,[1 1],0 rotate.fill,[-1 -1],0 rotate.fill,[1 -1],0 rotate.fill,[-1 1],0 φ(rotate.fill,[0 2],0 rowmask mul) φ(rotate.fill,[0 -2],0 rowmask mul) φ(rotate.fill,[2 0],0 colmask mul) φ(rotate.fill,[-2 0],0 colmask mul) ⟧ transpose,[1 2 0]
+
+colorpaths =\ colorcells |𝓈 mul |σ Repeat,2 \\ shifts Reduce max |δ mul
+coloredends =\ shifts Each.vec Unc {equals sum equals,1 |𝓃 mul }
+
+
+\ lines pad,[1_1 1_1],@# debug.str \ on |φ off couple.mat Each stamp first.block Overlap,[2 2] or colorpaths pathends
 
 # std imports
 # total = \ deshape sum
 # window = \λ Stencil,𝕪 id
+# inc = add,1
+# sum = Fold.comp,0 add
 # lines = split,@\n

@@ -122,6 +122,10 @@ pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
     .{ "min_index", "\\Reduce.comp min |s indexin" },
     .{ "rank", "\\ shape length" },
     .{ "window", "\\lambda Stencil,_y id" },
+    .{
+        "paragraphs",
+        \\split,"\n\n" 
+    },
 });
 
 fn defineStd(a: std.mem.Allocator, name: []const u8, names: *std.StringHashMapUnmanaged(Instruction)) !void {
