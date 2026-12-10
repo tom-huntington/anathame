@@ -617,7 +617,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .under => |u| functionArity(u.function.*),
         .tuples => 2,
         .scope => |scope| scope.arity,
-        .repeat => |r| if (r.second != null or r.count == null) 2 else 1,
+        .repeat => |r| if (r.second != null or r.count == null) 2 else functionArity(r.first.*),
         .split, .partition, .overlap, .table, .flip, .focus, .triadic_applied, .map_accum, .switch_fn, .scan, .fold => 2,
         .recurse, .find, .map_fold, .map_scan, .partials, .reduce, .unc, .unj, .uny, .join, .sort_with, .each, .flatmap, .fanout, .match => 1,
         .switch_list => |s| s.arity,

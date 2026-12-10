@@ -1120,8 +1120,9 @@ pub fn repeat(memory: *ReservedBumpAllocator, x: Value, y: Value, r: @FieldType(
     var right = y;
     var i: usize = 0;
     while (fixed or i < count) : (i += 1) {
-        // A single dyad keeps the original input as its right argument.
-        const next_left = try evaluateScope(memory, &.{r.first.*}, left, if (r.second != null) right else x);
+        // A single dyad holds its right argument constant: `y` when the count is bound, else the original `x`.
+        const constant = if (r.count != null) y else x;
+        const next_left = try evaluateScope(memory, &.{r.first.*}, left, if (r.second != null) right else constant);
         const next_right = if (r.second) |f| try evaluateScope(memory, &.{f.*}, left, right) else next_left;
         const done = fixed and sameValue(left, next_left) and (r.second == null or sameValue(right, next_right));
         // Preserve both outputs together before reclaiming the previous iteration.

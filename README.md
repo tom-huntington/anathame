@@ -65,6 +65,7 @@ Scale = Lambda \lambda _f mul,_y
 The standard library HOFs `Filter` (`Lambda\ _f |s keep.comp`), `Pairwise` (`Lambda Stencil,2 _f`),
 `Sort.by` (`Lambda\ _f rise |s select`) and `Fix` (`Lambda Repeat.comp,inf _f`) are defined the same way.
 `Repeat,inf f` repeats `f` until its value stops changing.
+With a dyadic `f`, `Repeat,n f` is dyadic and holds `y` constant: `x y -> f(...f(f(x, y), y)..., y)`, so `Repeat,3 add` on `1` and `10` is `31`. `Join Repeat,n f` holds `x` constant instead, as `Fix` of a dyad needs in a monadic chain: `Join Fix mul.mat.boolean`.
 `Replaceif f` (`Lambda \lambda Each.comp _f |s Switchuiua identity kite,_y`) is dyadic: it replaces each component of `x`
 for which `f` is truthy with `y`: `Replaceif,0 (mod,2)` on `[1 2 3 4]` is `[0 2 0 4]`; `Replaceif.vec` replaces vectors.
 
@@ -157,7 +158,7 @@ An index of rank 2 gives a `start end` range for every axis (one row per axis, e
 `take.vec` and `drop.vec` work on the vectors along the preceding axis, and `take.block` and `drop.block` on the leading axis.
 `reverse.vec` reverses the order of the vectors along the preceding axis, and `reverse.block` reverses the leading axis: `reverse.block` on `[1_2 3_4]` is `[3_4 1_2]`.
 
-`Unc` is uncurry. `Uny` is the unsnoc version. `Unj` (unjoin) is `Unc` without squeezing: both parts keep the split axis, so `Unj.vec` on shape `{n,2,2}` gives two arrays of shape `{n,1,2}`. `Self` is the W combinator.  `Flip` reverses arguments of dyadic function.
+`Unc` is uncurry. `Uny` is the unsnoc version. `Unj` (unjoin) is `Unc` without squeezing: both parts keep the split axis, so `Unj.vec` on shape `{n,2,2}` gives two arrays of shape `{n,1,2}`. `Join` is the W combinator.  `Flip` reverses arguments of dyadic function.
 
 Supported types are f64 values, multidimensional f64 arrays, and tuples. 
 Strings are f64 code points. `debug.str`, `Debug.str` will print them as strings.
