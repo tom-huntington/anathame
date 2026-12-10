@@ -1229,7 +1229,7 @@ const RecurseEntry = struct {
     value: []const f64 = &.{},
 };
 
-const RecurseMap = std.HashMapUnmanaged(RecurseKey, *RecurseEntry, struct {
+const RecurseKeyContext = struct {
     pub fn hash(_: @This(), key: RecurseKey) u64 {
         var hasher = std.hash.Wyhash.init(0);
         hasher.update(std.mem.sliceAsBytes(key.shape));
@@ -1241,7 +1241,9 @@ const RecurseMap = std.HashMapUnmanaged(RecurseKey, *RecurseEntry, struct {
         return std.mem.eql(usize, lhs.shape, rhs.shape) and
             std.mem.eql(u8, std.mem.sliceAsBytes(lhs.data), std.mem.sliceAsBytes(rhs.data));
     }
-}, std.hash_map.default_max_load_percentage);
+};
+
+const RecurseMap = std.HashMapUnmanaged(RecurseKey, *RecurseEntry, RecurseKeyContext, std.hash_map.default_max_load_percentage);
 
 const Recurse = struct {
     memory: *ReservedBumpAllocator,
@@ -1329,6 +1331,183 @@ pub fn recurse(memory: *ReservedBumpAllocator, initial: Value, functions: @Field
     errdefer memory.restore(checkpoint);
     var state: Recurse = .{ .memory = memory, .cache = arena.allocator(), .functions = functions, .rank = initial.shape.len };
     const result = try state.visit(initial);
+    // The result lives in the arena: copy it into the caller's frame.
+    return @import("../memory.zig").ReturnImpl(memory, checkpoint, result);
+}
+
+/// `ShortestPath neighbors goal`: Dijkstra from `x` to every node for which `goal` is truthy.
+/// `neighbors` returns the neighboring nodes as the rows of an array (or a single node),
+/// or a tuple `(costs, nodes)`; without costs every edge costs 1. Dyadic operands receive `y`.
+/// Without costs, the result is every shortest path stacked, shape `{paths, length, ...node}`;
+/// with costs, it is the tuple `(paths, cost)`, where `paths` is a tuple, as paths may differ in length.
+/// When no goal is reachable, the paths are empty and the cost is infinite.
+pub fn shortestPath(memory: *ReservedBumpAllocator, x: Value, y: Value, functions: @FieldType(@import("../parser.zig").Instruction, "shortest_path")) anyerror!Value {
+    if (x.tuple != null) return error.ExpectedArray;
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
+    const cache = arena.allocator();
+    const checkpoint = memory.checkpoint();
+    errdefer memory.restore(checkpoint);
+    const rank = x.shape.len;
+
+    const Search = struct {
+        cache: std.mem.Allocator,
+        nodes: std.ArrayList(RecurseKey) = .empty,
+        costs: std.ArrayList(f64) = .empty,
+        parents: std.ArrayList(std.ArrayList(usize)) = .empty,
+        indices: std.HashMapUnmanaged(RecurseKey, usize, RecurseKeyContext, std.hash_map.default_max_load_percentage) = .empty,
+
+        fn intern(self: *@This(), node: Value) !usize {
+            if (node.tuple != null) return error.InvalidShortestPathNode;
+            const normalized = try self.cache.alloc(f64, node.data.len);
+            for (node.data, normalized) |number, *destination| destination.* = number + 0.0;
+            const key: RecurseKey = .{ .shape = try self.cache.dupe(usize, node.shape), .data = normalized };
+            const slot = try self.indices.getOrPut(self.cache, key);
+            if (!slot.found_existing) {
+                slot.value_ptr.* = self.nodes.items.len;
+                try self.nodes.append(self.cache, key);
+                try self.costs.append(self.cache, std.math.inf(f64));
+                try self.parents.append(self.cache, .empty);
+            }
+            return slot.value_ptr.*;
+        }
+
+        fn value(self: *@This(), index: usize) Value {
+            const key = self.nodes.items[index];
+            return .{ .data = key.data, .shape = key.shape };
+        }
+    };
+    const Visit = struct {
+        node: usize,
+        cost: f64,
+        fn order(_: void, lhs: @This(), rhs: @This()) std.math.Order {
+            return std.math.order(lhs.cost, rhs.cost);
+        }
+    };
+    var search: Search = .{ .cache = cache };
+    var queue: std.PriorityQueue(Visit, void, Visit.order) = .initContext({});
+    const start = try search.intern(x);
+    search.costs.items[start] = 0;
+    try queue.push(cache, .{ .node = start, .cost = 0 });
+
+    var has_costs: ?bool = null;
+    var shortest = std.math.inf(f64);
+    var ends: std.ArrayList(usize) = .empty;
+    while (queue.pop()) |visit| {
+        if (visit.cost > search.costs.items[visit.node]) continue;
+        if (visit.cost > shortest) break;
+        const iteration = memory.checkpoint();
+        defer memory.restore(iteration);
+        const node = search.value(visit.node);
+        const reached = try evaluateScope(memory, &.{functions.goal.*}, node, if (functionArity(functions.goal.*) == 2) y else node);
+        if (reached.tuple != null or reached.data.len != 1) {
+            std.debug.print("ShortestPath: the goal function must return a scalar, got shape {any}\n", .{reached.shape});
+            return error.ShortestPathGoalNotScalar;
+        }
+        if (reached.data[0] != 0) {
+            try ends.append(cache, visit.node);
+            shortest = visit.cost;
+            continue;
+        }
+        const result = try evaluateScope(memory, &.{functions.neighbors.*}, node, if (functionArity(functions.neighbors.*) == 2) y else node);
+        const with_costs = result.tuple != null;
+        if (has_costs) |previous| {
+            if (previous != with_costs) {
+                std.debug.print("ShortestPath: the neighbors function must always or never return costs\n", .{});
+                return error.ShortestPathInconsistentCosts;
+            }
+        } else has_costs = with_costs;
+        var neighbors = result;
+        var edge_costs: Value = .{ .data = &.{1} };
+        if (result.tuple) |items| {
+            if (items.len != 2 or items[0].tuple != null or items[1].tuple != null) {
+                std.debug.print("ShortestPath: the neighbors function must return the nodes, or a tuple (costs, nodes)\n", .{});
+                return error.InvalidShortestPathNode;
+            }
+            edge_costs = items[0];
+            neighbors = items[1];
+        }
+        const single = neighbors.data.len > 0 and neighbors.shape.len == rank;
+        if (neighbors.data.len > 0 and !single and neighbors.shape.len != rank + 1) {
+            std.debug.print("ShortestPath: neighbors of a rank {d} node must be an array of rank {d}, got shape {any}\n", .{ rank, rank + 1, neighbors.shape });
+            return error.InvalidShortestPathNode;
+        }
+        const count: usize = if (neighbors.data.len == 0) 0 else if (single) 1 else neighbors.shape[0];
+        if (edge_costs.data.len != 1 and edge_costs.data.len != count) {
+            std.debug.print("ShortestPath: {d} costs for {d} neighbors\n", .{ edge_costs.data.len, count });
+            return error.ShortestPathCostCountMismatch;
+        }
+        for (0..count) |i| {
+            const edge = edge_costs.data[if (edge_costs.data.len == 1) 0 else i];
+            if (!(edge >= 0)) {
+                std.debug.print("ShortestPath: costs must not be negative, got {d}\n", .{edge});
+                return error.ShortestPathNegativeCost;
+            }
+            const neighbor = try search.intern(if (single) neighbors else try rowArgument(cache, neighbors, i));
+            const cost = visit.cost + edge;
+            const known = search.costs.items[neighbor];
+            if (cost > known) continue;
+            const parents = &search.parents.items[neighbor];
+            if (cost < known) {
+                parents.clearRetainingCapacity();
+                search.costs.items[neighbor] = cost;
+                try queue.push(cache, .{ .node = neighbor, .cost = cost });
+            }
+            if (std.mem.indexOfScalar(usize, parents.items, visit.node) == null) try parents.append(cache, visit.node);
+        }
+    }
+
+    // Walk back from each goal through every parent, depth first, smallest node index first.
+    std.mem.sort(usize, ends.items, {}, std.sort.asc(usize));
+    var paths: std.ArrayList(Value) = .empty;
+    const Step = struct { node: usize, depth: usize };
+    var stack: std.ArrayList(Step) = .empty;
+    var trail: std.ArrayList(usize) = .empty;
+    for (ends.items) |end| {
+        try stack.append(cache, .{ .node = end, .depth = 0 });
+        while (stack.pop()) |step| {
+            trail.shrinkRetainingCapacity(step.depth);
+            try trail.append(cache, step.node);
+            const parents = search.parents.items[step.node].items;
+            if (parents.len == 0) {
+                const node_shape = search.nodes.items[trail.items[0]].shape;
+                var data: std.ArrayList(f64) = .empty;
+                var i = trail.items.len;
+                while (i > 0) {
+                    i -= 1;
+                    const key = search.nodes.items[trail.items[i]];
+                    if (!std.mem.eql(usize, key.shape, node_shape)) {
+                        std.debug.print("ShortestPath: cannot make a path from nodes of shapes {any} and {any}\n", .{ node_shape, key.shape });
+                        return error.ShortestPathNodeShapeMismatch;
+                    }
+                    try data.appendSlice(cache, key.data);
+                }
+                try paths.append(cache, .{ .data = data.items, .shape = try std.mem.concat(cache, usize, &.{ &.{trail.items.len}, node_shape }) });
+                continue;
+            }
+            std.mem.sort(usize, parents, {}, std.sort.asc(usize));
+            var j = parents.len;
+            while (j > 0) {
+                j -= 1;
+                try stack.append(cache, .{ .node = parents[j], .depth = step.depth + 1 });
+            }
+        }
+    }
+
+    const result: Value = if (has_costs orelse false) blk: {
+        const items = try cache.alloc(Value, 2);
+        items[0] = .{ .tuple = paths.items };
+        items[1] = .{ .data = try cache.dupe(f64, &.{shortest}) };
+        break :blk .{ .tuple = items };
+    } else blk: {
+        if (paths.items.len == 0) break :blk .{ .data = &.{}, .shape = try std.mem.concat(cache, usize, &.{ &.{ 0, 0 }, x.shape }) };
+        var data: std.ArrayList(f64) = .empty;
+        for (paths.items) |path| {
+            if (!std.mem.eql(usize, path.shape, paths.items[0].shape)) return error.ShortestPathNodeShapeMismatch;
+            try data.appendSlice(cache, path.data);
+        }
+        break :blk .{ .data = data.items, .shape = try std.mem.concat(cache, usize, &.{ &.{paths.items.len}, paths.items[0].shape }) };
+    };
     // The result lives in the arena: copy it into the caller's frame.
     return @import("../memory.zig").ReturnImpl(memory, checkpoint, result);
 }

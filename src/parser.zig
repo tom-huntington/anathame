@@ -58,6 +58,8 @@ pub const Instruction = union(enum) {
     reduce: *const Instruction,
     fold: *const Instruction,
     map_accum: struct { map: *const Instruction, update: ?*const Instruction },
+    /// `ShortestPath neighbors goal`: Dijkstra from the argument to every node where `goal` is truthy, returning all shortest paths.
+    shortest_path: struct { neighbors: *const Instruction, goal: *const Instruction },
     recurse: struct { base: *const Instruction, children: *const Instruction, combine: *const Instruction, child_indices: bool = false },
     repeat: struct { first: *const Instruction, second: ?*const Instruction = null, count: ?Value = null, check: bool = false },
     stencil: struct { function: *const Instruction },
@@ -1425,6 +1427,24 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
                 .{ .map_fold = .{ .function = function, .identity = identity } }
             else
                 .{ .map_scan = .{ .function = function, .identity = identity } });
+        } else if (std.mem.eql(u8, name, "ShortestPath")) {
+            const neighbors = result.pop() orelse return error.ExpectedFunction;
+            const goal = result.pop() orelse return error.ExpectedFunction;
+            const neighbors_arity = @import("runtime.zig").functionArity(neighbors);
+            const goal_arity = @import("runtime.zig").functionArity(goal);
+            if (isValue(neighbors) or isValue(goal) or neighbors_arity == null or goal_arity == null or neighbors_arity.? > 2 or goal_arity.? > 2) return error.ExpectedFunction;
+            const neighbors_ptr = try a.create(Instruction);
+            neighbors_ptr.* = neighbors;
+            const goal_ptr = try a.create(Instruction);
+            goal_ptr.* = goal;
+            var bound: Instruction = .{ .shortest_path = .{ .neighbors = neighbors_ptr, .goal = goal_ptr } };
+            if (instruction == .partial) {
+                if (neighbors_arity != 2 and goal_arity != 2) return error.WrongNumberOfArguments;
+                const function = try a.create(Instruction);
+                function.* = bound;
+                bound = .{ .applied = .{ .function = function, .argument = instruction.partial.argument } };
+            }
+            try result.append(a, bound);
         } else if (std.mem.eql(u8, name, "MapAccum") or std.mem.eql(u8, name, "Mapaccum")) {
             const map = result.pop() orelse return error.ExpectedFunction;
             const update_ptr = if (std.mem.eql(u8, name, "MapAccum")) blk: {
