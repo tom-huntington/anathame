@@ -71,8 +71,8 @@ The standard library HOFs `Filter` (`Lambda\ _f |s keep.comp`), `Pairwise` (`Lam
 With a dyadic `f`, `Repeat,n f` is dyadic and holds `y` constant: `x y -> f(...f(f(x, y), y)..., y)`, so `Repeat,3 add` on `1` and `10` is `31`. `Join Repeat,n f` holds `x` constant instead, as `Fix` of a dyad needs in a monadic chain: `Join Fix mul.mat.boolean`.
 `Replaceif f` (`Lambda \lambda Each.comp _f |s Switchuiua identity kite,_y`) is dyadic: it replaces each component of `x`
 for which `f` is truthy with `y`: `Replaceif,0 (mod,2)` on `[1 2 3 4]` is `[0 2 0 4]`; `Replaceif.vec` replaces vectors.
-`Select f` (`Lambda Switch [{_f kite kestrel}]`) is dyadic: it returns `x` when the dyadic predicate `f` on `x` and `y` is true, and `y` otherwise:
-`Select greater` is `max` for scalars, and `Reduce Select greater` on `[3 9 2]` is `9`. Unlike `Replaceif`, the predicate must return a scalar.
+`Select f` (`Lambda Switch [{_f kestrel kite}]`) is dyadic: it returns `x` when `f` on `x` and `y` is `0`, and `y` when it is `1`:
+`Select greater` is `min` for scalars, and `Reduce Select less` on `[3 9 2]` is `9`. `f` must return a scalar.
 
 `[{ ... }]` holds the arguments of a HOF that takes three or more: `Fanout`, `Recurse`, `Match` and `Switch`.
 Each item is one function or value, so a combination of functions needs its own scope: `[{sum (sort first) Reduce mul}]`.
