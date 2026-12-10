@@ -58,7 +58,7 @@ pub const Instruction = union(enum) {
     reduce: *const Instruction,
     fold: *const Instruction,
     map_accum: struct { map: *const Instruction, update: ?*const Instruction },
-    /// `ShortestPath neighbors goal`: Dijkstra from the argument to every node where `goal` is truthy, returning all shortest paths.
+    /// `ShortestPaths neighbors goal`: Dijkstra from the argument to every node where `goal` is truthy, returning all shortest paths.
     shortest_path: struct { neighbors: *const Instruction, goal: *const Instruction },
     recurse: struct { base: *const Instruction, children: *const Instruction, combine: *const Instruction, child_indices: bool = false },
     repeat: struct { first: *const Instruction, second: ?*const Instruction = null, count: ?Value = null, check: bool = false },
@@ -1437,7 +1437,7 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
                 .{ .map_fold = .{ .function = function, .identity = identity } }
             else
                 .{ .map_scan = .{ .function = function, .identity = identity } });
-        } else if (std.mem.eql(u8, name, "ShortestPath")) {
+        } else if (std.mem.eql(u8, name, "ShortestPaths")) {
             const neighbors = result.pop() orelse return error.ExpectedFunction;
             const goal = result.pop() orelse return error.ExpectedFunction;
             const neighbors_arity = @import("runtime.zig").functionArity(neighbors);

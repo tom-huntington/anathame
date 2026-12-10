@@ -1380,7 +1380,7 @@ pub fn recurse(memory: *ReservedBumpAllocator, initial: Value, functions: @Field
     return @import("../memory.zig").ReturnImpl(memory, checkpoint, result);
 }
 
-/// `ShortestPath neighbors goal`: Dijkstra from `x` to every node for which `goal` is truthy.
+/// `ShortestPaths neighbors goal`: Dijkstra from `x` to every node for which `goal` is truthy.
 /// `neighbors` returns the neighboring nodes as the rows of an array (or a single node),
 /// or a tuple `(nodes, costs)`; without costs every edge costs 1. Dyadic operands receive `y`.
 /// Without costs, the result is every shortest path stacked, shape `{paths, length, ...node}`;
@@ -1446,7 +1446,7 @@ pub fn shortestPath(memory: *ReservedBumpAllocator, x: Value, y: Value, function
         const node = search.value(visit.node);
         const reached = try evaluateScope(memory, &.{functions.goal.*}, node, if (functionArity(functions.goal.*) == 2) y else node);
         if (reached.tuple != null or reached.data.len != 1) {
-            std.debug.print("ShortestPath: the goal function must return a scalar, got shape {any}\n", .{reached.shape});
+            std.debug.print("ShortestPaths: the goal function must return a scalar, got shape {any}\n", .{reached.shape});
             return error.ShortestPathGoalNotScalar;
         }
         if (reached.data[0] != 0) {
@@ -1458,7 +1458,7 @@ pub fn shortestPath(memory: *ReservedBumpAllocator, x: Value, y: Value, function
         const with_costs = result.tuple != null;
         if (has_costs) |previous| {
             if (previous != with_costs) {
-                std.debug.print("ShortestPath: the neighbors function must always or never return costs\n", .{});
+                std.debug.print("ShortestPaths: the neighbors function must always or never return costs\n", .{});
                 return error.ShortestPathInconsistentCosts;
             }
         } else has_costs = with_costs;
@@ -1466,7 +1466,7 @@ pub fn shortestPath(memory: *ReservedBumpAllocator, x: Value, y: Value, function
         var edge_costs: Value = .{ .data = &.{1} };
         if (result.tuple) |items| {
             if (items.len != 2 or items[0].tuple != null or items[1].tuple != null) {
-                std.debug.print("ShortestPath: the neighbors function must return the nodes, or a tuple (nodes, costs)\n", .{});
+                std.debug.print("ShortestPaths: the neighbors function must return the nodes, or a tuple (nodes, costs)\n", .{});
                 return error.InvalidShortestPathNode;
             }
             edge_costs = items[1];
@@ -1474,18 +1474,18 @@ pub fn shortestPath(memory: *ReservedBumpAllocator, x: Value, y: Value, function
         }
         const single = neighbors.data.len > 0 and neighbors.shape.len == rank;
         if (neighbors.data.len > 0 and !single and neighbors.shape.len != rank + 1) {
-            std.debug.print("ShortestPath: neighbors of a rank {d} node must be an array of rank {d}, got shape {any}\n", .{ rank, rank + 1, neighbors.shape });
+            std.debug.print("ShortestPaths: neighbors of a rank {d} node must be an array of rank {d}, got shape {any}\n", .{ rank, rank + 1, neighbors.shape });
             return error.InvalidShortestPathNode;
         }
         const count: usize = if (neighbors.data.len == 0) 0 else if (single) 1 else neighbors.shape[0];
         if (edge_costs.data.len != 1 and edge_costs.data.len != count) {
-            std.debug.print("ShortestPath: {d} costs for {d} neighbors\n", .{ edge_costs.data.len, count });
+            std.debug.print("ShortestPaths: {d} costs for {d} neighbors\n", .{ edge_costs.data.len, count });
             return error.ShortestPathCostCountMismatch;
         }
         for (0..count) |i| {
             const edge = edge_costs.data[if (edge_costs.data.len == 1) 0 else i];
             if (!(edge >= 0)) {
-                std.debug.print("ShortestPath: costs must not be negative, got {d}\n", .{edge});
+                std.debug.print("ShortestPaths: costs must not be negative, got {d}\n", .{edge});
                 return error.ShortestPathNegativeCost;
             }
             const neighbor = try search.intern(if (single) neighbors else try rowArgument(cache, neighbors, i));
@@ -1522,7 +1522,7 @@ pub fn shortestPath(memory: *ReservedBumpAllocator, x: Value, y: Value, function
                     i -= 1;
                     const key = search.nodes.items[trail.items[i]];
                     if (!std.mem.eql(usize, key.shape, node_shape)) {
-                        std.debug.print("ShortestPath: cannot make a path from nodes of shapes {any} and {any}\n", .{ node_shape, key.shape });
+                        std.debug.print("ShortestPaths: cannot make a path from nodes of shapes {any} and {any}\n", .{ node_shape, key.shape });
                         return error.ShortestPathNodeShapeMismatch;
                     }
                     try data.appendSlice(cache, key.data);
