@@ -745,13 +745,8 @@ fn bindPattern(memory: *ReservedBumpAllocator, a: std.mem.Allocator, pattern: @i
             const transformed = try evaluateScope(memory, &.{extractor.function}, value, .{});
             try bindPattern(memory, a, extractor.pattern.*, transformed);
         },
-        .name, .rest => |name| {
-            if (memory.bindings.contains(name)) {
-                std.debug.print("shadowed names not allowed: {s}\n", .{@import("parser.zig").displayName(name)});
-                return error.ShadowedNamesNotAllowed;
-            }
-            try memory.bindings.put(a, name, value);
-        },
+        // The parser rejects shadowing; a name bound again here is a recursive call's own frame.
+        .name, .rest => |name| try memory.bindings.put(a, name, value),
         .items => |items| {
             const count = if (value.tuple) |tuple| tuple.len else if (value.shape.len > 0) value.shape[0] else {
                 std.debug.print("Pattern ", .{});

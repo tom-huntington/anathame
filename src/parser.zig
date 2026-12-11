@@ -2069,8 +2069,12 @@ fn patternAtom(a: std.mem.Allocator, lexer: *Lexer, names: *std.StringHashMapUnm
     }
     if (names.contains(token) or @import("primitives.zig").known(token) or
         std.mem.eql(u8, token, "tup")) return shadowed(token);
-    try names.put(a, token, .{ .variable = token });
-    return if (rest) .{ .rest = token } else .{ .name = token };
+    // Calls see their caller's bindings, so each parameter gets its own name: different
+    // functions may reuse a name, and a lambda passed into a call still sees its own binding.
+    placeholder_count += 1;
+    const unique = try std.fmt.allocPrint(a, "{s}#{d}", .{ token, placeholder_count });
+    try names.put(a, token, .{ .variable = unique });
+    return if (rest) .{ .rest = unique } else .{ .name = unique };
 }
 
 const PlaceholderForm = enum {
@@ -2239,9 +2243,9 @@ fn placeholderParameters(a: std.mem.Allocator, form: PlaceholderForm, lexer: Lex
 
 var placeholder_count: usize = 0;
 
-/// A placeholder's name without the suffix that makes it unique, for messages.
+/// A parameter's name without the suffix that makes it unique, for messages.
 pub fn displayName(name: []const u8) []const u8 {
-    if (std.mem.startsWith(u8, name, "_")) if (std.mem.indexOfScalar(u8, name, '#')) |end| return name[0..end];
+    if (std.mem.indexOfScalar(u8, name, '#')) |end| return name[0..end];
     return name;
 }
 
