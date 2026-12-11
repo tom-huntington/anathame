@@ -611,7 +611,7 @@ pub fn emptyMonoidFold(memory: *ReservedBumpAllocator, x: Value, function: *cons
     for (cell_shape) |dimension| cell_size = try std.math.mul(usize, cell_size, dimension);
     const data = try a.alloc(f64, cell_size);
     @memset(data, identity);
-    return seededFold(memory, x, .{ .data = data, .shape = cell_shape }, function, axis, final_only, false, true);
+    return seededFold(memory, x, .{ .data = data, .shape = cell_shape }, function, axis, final_only, false, true, false);
 }
 
 pub fn mapScan(memory: *ReservedBumpAllocator, x: Value, operation: @import("../parser.zig").Instruction, dimensions: usize) anyerror!Value {
@@ -622,7 +622,7 @@ pub fn mapScan(memory: *ReservedBumpAllocator, x: Value, operation: @import("../
     const final_only = operation == .map_fold;
     const identity: Value = .{ .data = &.{if (final_only) operation.map_fold.identity else operation.map_scan.identity} };
     const function = if (final_only) operation.map_fold.function else operation.map_scan.function;
-    var result = try seededFoldImpl(memory, input, identity, function, axis, final_only, false, false, true);
+    var result = try seededFoldImpl(memory, input, identity, function, axis, final_only, false, false, true, false);
     if (x.shape.len == 0 and !final_only) result.shape = result.shape[1..];
     return result;
 }
@@ -699,13 +699,13 @@ pub fn booleanFold(a: std.mem.Allocator, x: Value, seed: ?Value, axis: usize, fi
 }
 
 /// Seeded folds keep accumulator values independent of input cell shape.
-pub fn seededFold(memory: *ReservedBumpAllocator, x: Value, seed: Value, function: *const @import("../parser.zig").Instruction, axis: usize, final_only: bool, exclusive: bool, include_seed: bool) anyerror!Value {
-    return seededFoldImpl(memory, x, seed, function, axis, final_only, exclusive, include_seed, false);
+pub fn seededFold(memory: *ReservedBumpAllocator, x: Value, seed: Value, function: *const @import("../parser.zig").Instruction, axis: usize, final_only: bool, exclusive: bool, include_seed: bool, transform: bool) anyerror!Value {
+    return seededFoldImpl(memory, x, seed, function, axis, final_only, exclusive, include_seed, false, transform);
 }
 
 // Mapped reductions learn the accumulator shape from the first mapped cell, independently
 // of the input cell shape. Ordinary seeded folds retain their explicit seed shape.
-fn seededFoldImpl(memory: *ReservedBumpAllocator, x: Value, seed: Value, function: *const @import("../parser.zig").Instruction, axis: usize, final_only: bool, exclusive: bool, include_seed: bool, mapped: bool) anyerror!Value {
+fn seededFoldImpl(memory: *ReservedBumpAllocator, x: Value, seed: Value, function: *const @import("../parser.zig").Instruction, axis: usize, final_only: bool, exclusive: bool, include_seed: bool, mapped: bool, transform: bool) anyerror!Value {
     if (functionArity(function.*) != 2) return error.WrongNumberOfArguments;
     if (x.tuple != null or seed.tuple != null) return error.ExpectedArray;
     const a = memory.allocator();
@@ -732,9 +732,9 @@ fn seededFoldImpl(memory: *ReservedBumpAllocator, x: Value, seed: Value, functio
                 const next: Value = .{ .data = x.data[(i * width + j) * cell_size ..][0..cell_size], .shape = cell_shape };
                 const result = try evaluateScope(memory, &.{function.*}, accumulator, next);
                 if (final_only) {
-                    // The accumulator keeps its shape; only a mapped fold's first step may set it.
+                    // Accumulate keeps the accumulator shape (a mapped fold's first step may set it); Transform may change it.
                     if (result.tuple != null) return error.ExpectedArray;
-                    if (!(mapped and j == 0) and !std.mem.eql(usize, result.shape, accumulator.shape))
+                    if (!transform and !(mapped and j == 0) and !std.mem.eql(usize, result.shape, accumulator.shape))
                         return shapeMismatch("accumulator changed shape in " ++ @src().fn_name, &.{ accumulator, result });
                     accumulator = try @import("../memory.zig").ReturnImpl(memory, lane_checkpoint, result);
                 } else {
@@ -779,7 +779,7 @@ pub fn scan(memory: *ReservedBumpAllocator, x: Value, seed: ?Value, function: *c
     if (x.tuple != null) return error.ExpectedArray;
     if (seed) |initial| {
         const input = if (x.shape.len == 0) Value{ .data = x.data, .shape = &.{1} } else x;
-        var result = try seededFold(memory, input, initial, function, input.shape.len - 1, false, exclusive, false);
+        var result = try seededFold(memory, input, initial, function, input.shape.len - 1, false, exclusive, false, false);
         if (x.shape.len == 0) result.shape = result.shape[1..];
         return result;
     } else if (x.shape.len > 0 and x.shape[x.shape.len - 1] == 0) {
@@ -860,7 +860,7 @@ pub fn monadicFold(memory: *ReservedBumpAllocator, x: Value, seeds: Value, funct
     return states;
 }
 
-pub fn reduce(memory: *ReservedBumpAllocator, x: Value, seed: ?Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
+pub fn reduce(memory: *ReservedBumpAllocator, x: Value, seed: ?Value, function: *const @import("../parser.zig").Instruction, transform: bool) anyerror!Value {
     if (functionArity(function.*) != 2) return error.WrongNumberOfArguments;
     // Tuples fold left over their items, e.g. Reduce join concatenates them.
     if (x.tuple) |items| {
@@ -871,7 +871,7 @@ pub fn reduce(memory: *ReservedBumpAllocator, x: Value, seed: ?Value, function: 
     }
     if (seed) |initial| {
         const input = if (x.shape.len == 0) Value{ .data = x.data, .shape = &.{1} } else x;
-        return seededFold(memory, input, initial, function, input.shape.len - 1, true, false, false);
+        return seededFold(memory, input, initial, function, input.shape.len - 1, true, false, false, transform);
     } else if (x.shape.len > 0 and x.shape[x.shape.len - 1] == 0) {
         return emptyMonoidFold(memory, x, function, x.shape.len - 1, true);
     }

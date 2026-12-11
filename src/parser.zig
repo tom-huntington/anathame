@@ -63,7 +63,8 @@ pub const Instruction = union(enum) {
     /// `Diskcache f`: f, cached on disk under a hash of `code` (the source of f) and the inputs.
     diskcache: struct { function: *const Instruction, code: []const u8 },
     reduce: *const Instruction,
-    fold: *const Instruction,
+    /// `Accumulate,seed f` keeps the accumulator shape; `Transform,seed f` lets f change it.
+    fold: struct { function: *const Instruction, transform: bool },
     /// `Monadicfold,seeds f`: a list-monad fold from a list of states; `f state element` returns a list of next states.
     monadic_fold: *const Instruction,
     map_accum: struct { map: *const Instruction, update: ?*const Instruction },
@@ -117,9 +118,9 @@ pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
     .{ "Sort.by", "Lambda\\ _f rise |s select" },
     .{ "Select", "Lambda Switch.comp [{_f kestrel kite}]" },
     .{ "combinations", "\\lambda Tuples.comp,_y less" },
-    .{ "all", "Fold,1 and" },
-    .{ "any", "Fold,0 or" },
-    .{ "sum", "Fold.comp,0 add" },
+    .{ "all", "Accumulate,1 and" },
+    .{ "any", "Accumulate,0 or" },
+    .{ "sum", "Accumulate.comp,0 add" },
     .{ "total", "\\ deshape sum" },
     .{ "product", "Reduce mul" },
     .{ "lines", "split,@\\n" },
@@ -816,7 +817,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         }
         if (std.mem.indexOfScalar(u8, token, '.')) |dot| {
             const name = token[0..dot];
-            if (std.mem.eql(u8, name, "keep") or std.mem.eql(u8, name, "inv") or std.mem.eql(u8, name, "equals") or std.mem.eql(u8, name, "join") or std.mem.eql(u8, name, "take") or std.mem.eql(u8, name, "drop") or std.mem.eql(u8, name, "couple") or std.mem.eql(u8, name, "select") or std.mem.eql(u8, name, "indexin") or std.mem.eql(u8, name, "memberof") or std.mem.eql(u8, name, "sort") or std.mem.eql(u8, name, "reverse") or std.mem.eql(u8, name, "deduplicate") or std.mem.eql(u8, name, "all_equal") or std.mem.eql(u8, name, "unkeep") or std.mem.eql(u8, name, "uncons") or (std.mem.eql(u8, name, "Unc") or std.mem.eql(u8, name, "Unj") or std.mem.eql(u8, name, "Uny")) or (std.mem.eql(u8, name, "Each") and !std.mem.eql(u8, token, "Each.fill")) or std.mem.eql(u8, name, "Reduce") or std.mem.eql(u8, name, "Fold") or std.mem.eql(u8, name, "Scan") or std.mem.eql(u8, name, "Partials") or std.mem.eql(u8, name, "Find") or std.mem.eql(u8, name, "MapScan") or std.mem.eql(u8, name, "MapFold") or std.mem.eql(u8, name, "Tuples") or std.mem.eql(u8, name, "TuplesWith") or std.mem.eql(u8, name, "Table") or std.mem.eql(u8, name, "Switch")) {
+            if (std.mem.eql(u8, name, "keep") or std.mem.eql(u8, name, "inv") or std.mem.eql(u8, name, "equals") or std.mem.eql(u8, name, "join") or std.mem.eql(u8, name, "take") or std.mem.eql(u8, name, "drop") or std.mem.eql(u8, name, "couple") or std.mem.eql(u8, name, "select") or std.mem.eql(u8, name, "indexin") or std.mem.eql(u8, name, "memberof") or std.mem.eql(u8, name, "sort") or std.mem.eql(u8, name, "reverse") or std.mem.eql(u8, name, "deduplicate") or std.mem.eql(u8, name, "all_equal") or std.mem.eql(u8, name, "unkeep") or std.mem.eql(u8, name, "uncons") or (std.mem.eql(u8, name, "Unc") or std.mem.eql(u8, name, "Unj") or std.mem.eql(u8, name, "Uny")) or (std.mem.eql(u8, name, "Each") and !std.mem.eql(u8, token, "Each.fill")) or std.mem.eql(u8, name, "Reduce") or std.mem.eql(u8, name, "Accumulate") or std.mem.eql(u8, name, "Transform") or std.mem.eql(u8, name, "Scan") or std.mem.eql(u8, name, "Partials") or std.mem.eql(u8, name, "Find") or std.mem.eql(u8, name, "MapScan") or std.mem.eql(u8, name, "MapFold") or std.mem.eql(u8, name, "Tuples") or std.mem.eql(u8, name, "TuplesWith") or std.mem.eql(u8, name, "Table") or std.mem.eql(u8, name, "Switch")) {
                 var parts = std.mem.splitScalar(u8, token[dot + 1 ..], '.');
                 var type_dimension: usize = 0;
                 var type_shape: []const usize = &.{};
@@ -1631,7 +1632,7 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
             const bound = try a.create(Instruction);
             bound.* = .{ .each_fill = function };
             try result.append(a, .{ .applied = .{ .function = bound, .argument = instruction.partial.argument } });
-        } else if (std.mem.eql(u8, name, "Split") or std.mem.eql(u8, name, "Partition") or std.mem.eql(u8, name, "Scan") or std.mem.eql(u8, name, "Scan.exclusive") or std.mem.eql(u8, name, "Partials") or std.mem.eql(u8, name, "Rows") or std.mem.eql(u8, name, "Each") or std.mem.eql(u8, name, "Flatmap") or std.mem.eql(u8, name, "Flatmap.tuple") or std.mem.eql(u8, name, "Reduce") or std.mem.eql(u8, name, "Fold") or std.mem.eql(u8, name, "Monadicfold") or std.mem.eql(u8, name, "Stencil") or std.mem.eql(u8, name, "Overlap") or std.mem.eql(u8, name, "Tuples") or std.mem.eql(u8, name, "TuplesWith") or std.mem.eql(u8, name, "Table")) {
+        } else if (std.mem.eql(u8, name, "Split") or std.mem.eql(u8, name, "Partition") or std.mem.eql(u8, name, "Scan") or std.mem.eql(u8, name, "Scan.exclusive") or std.mem.eql(u8, name, "Partials") or std.mem.eql(u8, name, "Rows") or std.mem.eql(u8, name, "Each") or std.mem.eql(u8, name, "Flatmap") or std.mem.eql(u8, name, "Flatmap.tuple") or std.mem.eql(u8, name, "Reduce") or std.mem.eql(u8, name, "Accumulate") or std.mem.eql(u8, name, "Transform") or std.mem.eql(u8, name, "Monadicfold") or std.mem.eql(u8, name, "Stencil") or std.mem.eql(u8, name, "Overlap") or std.mem.eql(u8, name, "Tuples") or std.mem.eql(u8, name, "TuplesWith") or std.mem.eql(u8, name, "Table")) {
             const operand = result.pop() orelse return error.ExpectedFunction;
             if (operand == .combinator or operand == .literal) return error.ExpectedFunction;
             if ((std.mem.eql(u8, name, "Table") or std.mem.eql(u8, name, "Monadicfold")) and @import("runtime.zig").functionArity(operand) != 2) return error.WrongNumberOfArguments;
@@ -1647,7 +1648,7 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
                 tuple_function = try a.create(Instruction);
                 tuple_function.?.* = mapper;
             }
-            var bound: Instruction = if (std.mem.eql(u8, name, "Split")) .{ .split = function } else if (std.mem.eql(u8, name, "Partition")) .{ .partition = function } else if (std.mem.eql(u8, name, "Scan") or std.mem.eql(u8, name, "Scan.exclusive")) .{ .scan = .{ .function = function, .exclusive = std.mem.eql(u8, name, "Scan.exclusive") } } else if (std.mem.eql(u8, name, "Partials")) .{ .partials = function } else if (std.mem.eql(u8, name, "Each")) (if (operand_arity == 2) .{ .each_dyadic = function } else .{ .each = function }) else if (std.mem.eql(u8, name, "Flatmap") or std.mem.eql(u8, name, "Flatmap.tuple")) .{ .flatmap = .{ .function = function, .tuple = std.mem.eql(u8, name, "Flatmap.tuple") } } else if (std.mem.eql(u8, name, "Rows")) .{ .rows = function } else if (std.mem.eql(u8, name, "Reduce")) .{ .reduce = function } else if (std.mem.eql(u8, name, "Fold")) .{ .fold = function } else if (std.mem.eql(u8, name, "Monadicfold")) .{ .monadic_fold = function } else if (std.mem.eql(u8, name, "Overlap")) .{ .overlap = function } else if (std.mem.eql(u8, name, "Table")) .{ .table = function } else if (std.mem.eql(u8, name, "Tuples") or std.mem.eql(u8, name, "TuplesWith")) .{ .tuples = .{ .predicate = function, .function = tuple_function.? } } else .{ .stencil = .{ .function = function } };
+            var bound: Instruction = if (std.mem.eql(u8, name, "Split")) .{ .split = function } else if (std.mem.eql(u8, name, "Partition")) .{ .partition = function } else if (std.mem.eql(u8, name, "Scan") or std.mem.eql(u8, name, "Scan.exclusive")) .{ .scan = .{ .function = function, .exclusive = std.mem.eql(u8, name, "Scan.exclusive") } } else if (std.mem.eql(u8, name, "Partials")) .{ .partials = function } else if (std.mem.eql(u8, name, "Each")) (if (operand_arity == 2) .{ .each_dyadic = function } else .{ .each = function }) else if (std.mem.eql(u8, name, "Flatmap") or std.mem.eql(u8, name, "Flatmap.tuple")) .{ .flatmap = .{ .function = function, .tuple = std.mem.eql(u8, name, "Flatmap.tuple") } } else if (std.mem.eql(u8, name, "Rows")) .{ .rows = function } else if (std.mem.eql(u8, name, "Reduce")) .{ .reduce = function } else if (std.mem.eql(u8, name, "Accumulate") or std.mem.eql(u8, name, "Transform")) .{ .fold = .{ .function = function, .transform = std.mem.eql(u8, name, "Transform") } } else if (std.mem.eql(u8, name, "Monadicfold")) .{ .monadic_fold = function } else if (std.mem.eql(u8, name, "Overlap")) .{ .overlap = function } else if (std.mem.eql(u8, name, "Table")) .{ .table = function } else if (std.mem.eql(u8, name, "Tuples") or std.mem.eql(u8, name, "TuplesWith")) .{ .tuples = .{ .predicate = function, .function = tuple_function.? } } else .{ .stencil = .{ .function = function } };
             // Bind the component axis before applying the seed.
             if (component) |c| {
                 const selected = try a.create(Instruction);

@@ -330,7 +330,7 @@ test "explicit axis" {
 
     try expect_output("Partials.vec add", "[1_2_3 4_5_6]", "[1_2_3 5_7_9]");
     try expect_output("Scan.vec add", .{ "[1_2_3 4_5_6]", "[1 1 1]" }, "[1_1_1 2_3_4 6_8_10]");
-    try expect_output("Fold.vec add", .{ "[1_2_3 4_5_6]", "[1 1 1]" }, "[6 8 10]");
+    try expect_output("Accumulate.vec add", .{ "[1_2_3 4_5_6]", "[1 1 1]" }, "[6 8 10]");
     try expect_output("indexin.vec", .{ "[1 2 3]", "3" }, "2");
     try expect_output("indexin", .{ "[1 2 3]", "2" }, "1"); // rows is the default axis
     try expect_output("indexin.mat", .{ "[1_2_3 4_5_6]", "2" }, "[1 0]");

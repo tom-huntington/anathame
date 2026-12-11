@@ -6,6 +6,6 @@ part2 =\ Filter not_eq,@\n solve
 # std imports
 # inc = add,1
 # Filter = Λ\ 𝕗 |𝓈 keep.comp
-# all = Fold,1 and
+# all = Accumulate,1 and
 # lines = split,@\n
-# sum = Fold,0 add
+# sum = Accumulate,0 add

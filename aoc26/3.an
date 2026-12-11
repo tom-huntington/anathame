@@ -3,5 +3,5 @@
 # std imports
 # lines = split,@\n
 # combinations = \λ Tuples.comp,𝕪 less
-# sum = Fold,0 add
+# sum = Accumulate,0 add
 # half = div,2

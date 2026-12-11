@@ -49,5 +49,5 @@ coloredends =\ shifts Each.vec Unc {equals sum equals,1 |𝓃 mul }
 # inc = add,1
 # triu = \λ iota Unc {sub,𝕪 |𝒹 less_eq}
 # symmetric_difference = \\ difference |φ₁ Flip difference join
-# sum = Fold.comp,0 add
+# sum = Accumulate.comp,0 add
 # lines = split,@\n

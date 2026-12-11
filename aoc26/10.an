@@ -6,9 +6,9 @@ region =\ lines debug.str 𝓌\λ equals,@@ where robot,𝕪
 \ paragraphs Each region dec product
 
 # std imports
-# sum = Fold.comp,0 add
+# sum = Accumulate.comp,0 add
 # Select = Λ Switch.comp ⟦𝕗 kestrel kite⟧
-# all = Fold,1 and
+# all = Accumulate,1 and
 # lines = split,@\n
 # paragraphs = split,"\n\n" 
 # dec = sub,1

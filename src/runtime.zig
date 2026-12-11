@@ -501,11 +501,11 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
         }
         if (instruction == .reduce or instruction == .fold or instruction == .stencil or instruction == .overlap) {
             const temporary = if (instruction == .reduce)
-                try hofs.reduce(memory, first_argument, null, instruction.reduce)
+                try hofs.reduce(memory, first_argument, null, instruction.reduce, false)
             else if (instruction == .overlap)
                 try hofs.overlap(memory, first_argument, second_argument, instruction.overlap)
             else if (instruction == .fold)
-                try hofs.reduce(memory, first_argument, second_argument, instruction.fold)
+                try hofs.reduce(memory, first_argument, second_argument, instruction.fold.function, instruction.fold.transform)
             else
                 try hofs.stencil(memory, first_argument, second_argument, instruction.stencil);
             result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
@@ -976,10 +976,10 @@ fn componentOperation(memory: *ReservedBumpAllocator, c: @FieldType(@import("par
     const final_only = is_reduce or is_fold;
     const is_partials = c.function.* == .partials;
     if (is_reduce or is_fold or is_scan or is_partials) {
-        const function = if (is_reduce) c.function.reduce else if (is_fold) c.function.fold else if (is_scan) c.function.scan.function else c.function.partials;
+        const function = if (is_reduce) c.function.reduce else if (is_fold) c.function.fold.function else if (is_scan) c.function.scan.function else c.function.partials;
         if (functionArity(function.*) != 2) return error.WrongNumberOfArguments;
         if (!seeded and width == 0) return hofs.emptyMonoidFold(memory, x, function, axis, final_only);
-        if (seeded) return hofs.seededFold(memory, x, y, function, axis, final_only, is_scan and c.function.scan.exclusive, true);
+        if (seeded) return hofs.seededFold(memory, x, y, function, axis, final_only, is_scan and c.function.scan.exclusive, true, is_fold and c.function.fold.transform);
         if (hofs.booleanOp(function)) |is_or| return hofs.booleanFold(a, x, if (seeded) y else null, axis, final_only, is_scan and c.function.scan.exclusive, seeded, is_or);
         if (final_only and count > 0) {
             var data: std.ArrayList(f64) = .empty;

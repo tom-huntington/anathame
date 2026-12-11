@@ -126,7 +126,8 @@ the result has shape `{(n-1)*s+w}` or `{(n-1)*s+h,(m-1)*t+w}`. The elements that
 in the order of the windows, cells no window covers are 0, and leading axes are a frame:
 `Overlap,[1] mul` on `[2_3 5_7]` is `[2 15 7]`, `Overlap,[3] mul` is `[2 3 0 5 7]`, and `Overlap,[1 1] add` on shape `{2,2,2,2}` of ones is `[1_2_1 2_4_2 1_2_1]`.
 Empty arrays for Monoids are supported. The binary monoids `and` `or` short circuit. 
-`Scan` and `Fold` return a binary function that takes a seed.
+`Scan`, `Accumulate` and `Transform` return a binary function that takes a seed.
+`Accumulate,seed f` requires `f acc x` to return the shape of `acc`; `Transform,seed f` is the same fold but lets the accumulator change shape.
 `Monadicfold,seeds f` is the list-monad fold, `(b -> a -> [b]) -> [b] -> [a] -> [b]`: it walks the items of a tuple or the rows of an array,
 keeping a list of states that starts as `seeds`, whose rows are the states (so a single scalar state is `[0]`, not `0`). Each step calls `f state item` on every state and concatenates the results,
 where a result of a state's shape is one state and a result one rank higher is a list of states (empty to drop a branch).

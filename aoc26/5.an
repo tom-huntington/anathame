@@ -10,4 +10,4 @@ part2 =\ buttons |σ Replaceif greater,9999
 
 # std imports
 # Replaceif = Λ \λ Each.comp 𝕗 |𝓈 Switchuiua identity kite,𝕪
-# sum = Fold,0 add
+# sum = Accumulate,0 add
