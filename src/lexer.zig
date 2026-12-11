@@ -3,6 +3,8 @@ pub const Lexer = struct {
     source: []const u8,
     offset: usize = 0,
     function_name: ?[]const u8 = null,
+    /// Set by `argumentList` for the `sequence` that parses its items: there, an item may itself be a `[{...}]` list.
+    argument_list: bool = false,
     pub fn next(self: *Lexer) !?[]const u8 {
         while (self.offset < self.source.len) {
             const b = self.source[self.offset];

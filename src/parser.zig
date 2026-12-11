@@ -31,7 +31,7 @@ pub const Instruction = union(enum) {
     each_dyadic: *const Instruction,
     /// `Flatmap.tuple` splices tuple results and keeps array results whole, returning a tuple.
     flatmap: struct { function: *const Instruction, tuple: bool = false },
-    /// `Fanout [{f g h}]`: x -> [f(x) g(x) h(x)].
+    /// `Fanout [{f g h}]`: x -> [f(x) g(x) h(x)]. `Fanout [{[{f g}] [{h k}]}]`: x -> [[f(x) g(x)] [h(x) k(x)]].
     fanout: []const Instruction,
     /// `[{a b c}]`: the arguments of a HOF taking three or more, such as `Recurse [{base children combine}]`.
     arguments: []const Instruction,
@@ -430,6 +430,8 @@ fn rejectLiterals(lexer: *const Lexer, function_start: usize, body: []const Inst
 }
 
 fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: bool, root: bool, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror![]const Instruction {
+    const argument_list = lexer.argument_list;
+    lexer.argument_list = false;
     var result: std.ArrayList(Instruction) = .empty;
     // The source text of each item in `result`, so `Diskcache` can key on the code of its operand.
     var spans: std.ArrayList([]const u8) = .empty;
@@ -497,7 +499,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         if (isClose(token)) {
             if (close == null or !std.mem.eql(u8, token, close.?)) return error.InvalidSyntax;
             if (implicit) lexer.offset -= token.len;
-            return bindFunctions(a, result.items, !root, spans.items);
+            return bindFunctions(a, result.items, !root, spans.items, argument_list);
         }
         const monadic = std.mem.eql(u8, token, "(") or std.mem.eql(u8, token, "\\");
         const dyadic = std.mem.eql(u8, token, "{") or std.mem.eql(u8, token, "\\\\");
@@ -836,7 +838,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         }
         return error.ExpectedFunction;
     }
-    return bindFunctions(a, result.items, !root, spans.items);
+    return bindFunctions(a, result.items, !root, spans.items, argument_list);
 }
 
 /// Give the items appended to `result` since the last call the source consumed since then.
@@ -854,9 +856,11 @@ fn joinSpans(first: []const u8, last: []const u8) []const u8 {
 // `[{a b c}]`, or `⟦a b c⟧`, holds the arguments of a HOF that takes three or more:
 // `Fanout [{f g h}]`, `Recurse [{base children combine}]`, `Match [{"f1" g1 "f2" g2}]`.
 // Each item is one function or value; a combination of functions needs its own scope: `[{sum (sort first)}]`.
+// An item may itself be a list, which only `Fanout` accepts: `Fanout [{[{f g}] [{h k}]}]` fans out to a matrix.
 fn argumentList(a: std.mem.Allocator, lexer: *Lexer, open: []const u8, names: *const std.StringHashMapUnmanaged(Instruction)) anyerror!Instruction {
     const unicode = std.mem.eql(u8, open, "⟦");
     if (!unicode) _ = try lexer.next();
+    lexer.argument_list = true;
     const items = try sequence(a, lexer, if (unicode) "⟧" else "}", false, false, names);
     if (!unicode) {
         const close = (try lexer.next()) orelse return error.InvalidSyntax;
@@ -1084,9 +1088,9 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
 }
 
 // Fold from the right after partial applications have been parsed.
-fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: bool, input_spans: ?[]const []const u8) anyerror![]const Instruction {
+fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: bool, input_spans: ?[]const []const u8, argument_list: bool) anyerror![]const Instruction {
     var binding: ?[]const u8 = null;
-    return bindFunctionsReporting(a, input, lift_scopes, input_spans, &binding) catch |err| {
+    return bindFunctionsReporting(a, input, lift_scopes, input_spans, argument_list, &binding) catch |err| {
         if (err == error.ExpectedFunction and !expected_function_reported) {
             expected_function_reported = true;
             if (binding) |span| {
@@ -1098,7 +1102,8 @@ fn bindFunctions(a: std.mem.Allocator, input: []const Instruction, lift_scopes: 
 }
 
 /// `binding` holds the source of the item being bound, for error messages.
-fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift_scopes: bool, input_spans: ?[]const []const u8, binding: *?[]const u8) anyerror![]const Instruction {
+/// `argument_list`: `input` is the items of a `[{...}]` list, which may themselves be lists.
+fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift_scopes: bool, input_spans: ?[]const []const u8, argument_list: bool, binding: *?[]const u8) anyerror![]const Instruction {
     // Lift grouped function alternatives so subsequent functions compose with
     // each branch. Keep the outermost scope as the program arity declaration.
     var prepared: std.ArrayList(Instruction) = .empty;
@@ -1173,7 +1178,7 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
                     }
                 }
             }
-            branch.* = try bindFunctions(a, selected, false, spans);
+            branch.* = try bindFunctions(a, selected, false, spans, false);
         }
         if (!function_alternatives) std.mem.reverse(usize, dimensions.items);
         return a.dupe(Instruction, &.{.{ .superposition = .{ .branches = branches, .shape = try dimensions.toOwnedSlice(a), .function_alternatives = function_alternatives } }});
@@ -1417,8 +1422,13 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
             for (functions) |function| try requireListArity(function, name, arity);
             try result.append(a, .{ .switch_list = .{ .index = &functions[0], .branches = functions[1..], .arity = arity } });
         } else if (std.mem.eql(u8, name, "Fanout")) {
-            const functions = try popArguments(&result, name);
-            for (functions) |function| try requireListArity(function, name, 1);
+            const items = try popArguments(&result, name);
+            // A nested list is a row: `Fanout [{[{f g}] [{h k}]}]` is `Fanout [{(Fanout [{f g}]) (Fanout [{h k}])}]`.
+            const functions = try a.alloc(Instruction, items.len);
+            for (functions, items) |*function, item| {
+                function.* = if (item == .arguments) .{ .fanout = item.arguments } else item;
+                for (if (item == .arguments) item.arguments else &.{item}) |f| try requireListArity(f, name, 1);
+            }
             try result.append(a, .{ .fanout = functions });
         } else if (std.mem.eql(u8, name, "Match")) {
             const items = try popArguments(&result, name);
@@ -1595,7 +1605,7 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
             bound.* = .{ .dynamic_applied = .{ .function = function, .argument = application.argument } };
         }
     }
-    for (result.items) |item| if (item == .arguments) {
+    if (!argument_list) for (result.items) |item| if (item == .arguments) {
         std.debug.print("`[{{...}}]` holds the arguments of a HOF; to fan out, write `Fanout [{{f g h}}]`.\n", .{});
         return error.InvalidSyntax;
     };
