@@ -7,7 +7,16 @@ eval = λ\ Match ⟦
     "acc = _ - acc"             sub,𝕩
 ⟧
 
-\ lines Fold,2026 eval
+evalp2 = λ\ Match ⟦
+    "acc = acc + _ if acc < _"  ([d th] -> 𝕩 [th th+d] |> Piecewise ⟦ add,d Fanout ⟦ add,d id ⟧ id ⟧)
+    "acc = acc + _ if acc > _"  ([d th] -> 𝕩 [th th+d] |> Piecewise ⟦  id kite,[] add,d ⟧)
+    "acc = _ - acc if acc < _"  ([d th] -> 𝕩 [th d-th+0.5] |> sort |𝒹 Piecewise ⟦ kite,[] (Fanout ⟦ sub^d id ⟧ Unc min) Fanout ⟦ sub^d id ⟧ ⟧)
+    "acc = _ - acc if acc > _"  ([d th] -> 𝕩 [th d-th-0.5] |> sort |𝒹 Piecewise ⟦ kite,[] (Fanout ⟦ sub^d id ⟧ Unc min) Fanout ⟦ sub^d id ⟧ ⟧)
+    "acc = acc + _"             add,𝕩
+    "acc = _ - acc"             sub,𝕩
+⟧
+
+\ lines Monadicfold,[2026] Debug.y.str evalp2
 
 # std imports
 # lines = split,@\n
