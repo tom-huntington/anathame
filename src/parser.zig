@@ -134,6 +134,8 @@ pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
         "paragraphs",
         \\split,"\n\n" 
     },
+    .{ "symmetric_difference", "\\\\ difference |phi1 Flip difference join" },
+    .{ "triu", "\\lambda iota Unc {sub,_y |d less_eq}" },
 });
 
 fn defineStd(a: std.mem.Allocator, name: []const u8, names: *std.StringHashMapUnmanaged(Instruction)) !void {
@@ -1433,8 +1435,6 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
             if (arity != 1 and arity != 2) return error.WrongNumberOfArguments;
             for (functions) |function| try requireListArity(function, name, arity);
             try result.append(a, .{ .switch_list = .{ .index = &functions[0], .branches = functions[1..], .arity = arity } });
-        } else if (std.mem.eql(u8, name, "Fanout")) {
-            const items = try popArguments(&result, name);
         } else if (std.mem.eql(u8, name, "Where")) {
             const functions = try popArguments(&result, name);
             if (functions.len < 2) {
@@ -1445,6 +1445,8 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
             if (arity != 1 and arity != 2) return error.WrongNumberOfArguments;
             for (functions) |function| try requireListArity(function, name, arity);
             try result.append(a, .{ .where = .{ .index = &functions[0], .branches = functions[1..], .arity = arity } });
+        } else if (std.mem.eql(u8, name, "Fanout")) {
+            const items = try popArguments(&result, name);
             // A nested list is a row: `Fanout [{[{f g}] [{h k}]}]` is `Fanout [{(Fanout [{f g}]) (Fanout [{h k}])}]`.
             const functions = try a.alloc(Instruction, items.len);
             for (functions, items) |*function, item| {
