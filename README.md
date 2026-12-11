@@ -185,6 +185,7 @@ Strings are f64 code points. `debug.str`, `Debug.str` will print them as strings
 Complex numbers are `re im` pairs along a trailing axis of length 2. `debug.complex` and `Debug.complex f` print them as Uiua does (`[1+2i 3-i ¯2.5i 4]`, with a `ℂ` marker when every element looks real: `[ℂ 1 2]`), and `# Display.complex` prints the program's results that way.
 `print` is dyadic: it prints its second argument as a string and returns its first, so `print,"msg"` logs `msg` and passes its argument through.
 `Print,"msg" f` prints `msg` each time it is called, then calls `f`.
+`Assert f` is the identity, but first calls `f` on its argument and fails, printing the argument and the condition, unless every element of the result is non-zero: `Assert (length less,3) sum`. With a dyadic `f` it is dyadic and returns its first argument.
 
 `Diskcache f` is `f` cached between runs. The key is the sha256 of the source text of `f` as written, the input data and the input shapes (both inputs when `f` is dyadic); the result is stored in `.anathamecache/<key>`.
 It keeps the two most recently used results (an LRU cache of capacity 2): a hit refreshes the file's modification time, and a miss deletes every file but the most recently used before writing.
