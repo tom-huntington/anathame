@@ -413,6 +413,13 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             retain_x = false;
             continue;
         }
+        if (instruction == .piecewise) {
+            const temporary = try hofs.piecewise(memory, first_argument, second_argument, instruction.piecewise);
+            result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
+            first_function = false;
+            retain_x = false;
+            continue;
+        }
         if (instruction == .match) {
             const temporary = try hofs.match(memory, first_argument, instruction.match);
             result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
@@ -661,6 +668,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .recurse, .find, .map_fold, .map_scan, .partials, .reduce, .unc, .unj, .uny, .join, .sort_with, .each, .flatmap, .fanout, .match => 1,
         .switch_list => |s| s.arity,
         .where => |s| s.arity,
+        .piecewise => 2,
         .shortest_path => |p| @max(functionArity(p.neighbors.*) orelse 1, functionArity(p.goal.*) orelse 1, if (p.heuristic) |h| functionArity(h.*) orelse 1 else 1),
         .rows => |function| functionArity(function.*),
         .stencil => 2,

@@ -214,6 +214,32 @@ pub fn switchList(memory: *ReservedBumpAllocator, x: Value, y: Value, s: @FieldT
     return evaluateScope(memory, &.{s.branches[@intFromFloat(i)]}, x, second);
 }
 
+/// `Piecewise [{f0 ... fn}]`: `y` is n ascending thresholds; call the function of the interval holding
+/// the scalar `x` on `x`. The intervals are `(-inf, t0)`, `[t0, t1)`, ..., `[t(n-1), inf)`.
+pub fn piecewise(memory: *ReservedBumpAllocator, x: Value, y: Value, functions: []const @import("../parser.zig").Instruction) anyerror!Value {
+    if (x.tuple != null or x.shape.len != 0) {
+        std.debug.print("Piecewise: the first argument must be a scalar\n", .{});
+        return error.ExpectedScalar;
+    }
+    if (y.tuple != null or y.shape.len > 1) {
+        std.debug.print("Piecewise: the thresholds must be a vector\n", .{});
+        return error.ExpectedArray;
+    }
+    if (y.data.len + 1 != functions.len) {
+        std.debug.print("Piecewise: {d} thresholds make {d} intervals, but there are {d} functions\n", .{ y.data.len, y.data.len + 1, functions.len });
+        return error.WrongNumberOfArguments;
+    }
+    var index: usize = 0;
+    for (y.data, 0..) |threshold, i| {
+        if (i > 0 and threshold < y.data[i - 1]) {
+            std.debug.print("Piecewise: the thresholds must be ascending\n", .{});
+            return error.InvalidArgument;
+        }
+        if (threshold <= x.data[0]) index = i + 1;
+    }
+    return evaluateScope(memory, &.{functions[index]}, x, x);
+}
+
 /// Call the index function and every branch with the same arguments. The results must share a shape;
 /// each element of the result is taken from the branch the index names at that position.
 pub fn where(memory: *ReservedBumpAllocator, x: Value, y: Value, s: @FieldType(@import("../parser.zig").Instruction, "where")) anyerror!Value {

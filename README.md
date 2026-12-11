@@ -95,6 +95,10 @@ which must return a scalar index, then calls the function at that index with the
 and each result must have the shape of `makeindex`'s. Each element is taken from the branch its index names:
 `Where [{less add sub}]` on `[1 5 3]` and `[3 3 3]` is `[¯2 8 6]`.
 
+`Piecewise [{f0 f1 ... fn}]` is dyadic: its second argument is a vector of `n` ascending thresholds, which split the reals into the `n+1` intervals
+`(-∞, t0)`, `[t0, t1)`, …, `[t(n-1), ∞)`. It calls the monadic function of the interval its scalar first argument lies in on that argument:
+`Piecewise,[0 10] [{negate (mul,2) (add,100)}]` on `-5`, `3` and `10` is `5`, `6` and `110`. There must be one more function than thresholds.
+
 `Each f` with a dyadic `f` maps over the elements of `x`, passing the whole `y` to every call: `Each add` on `[1 2 3]` and `10` is `[11 12 13]`.
 
 `Flatmap f` maps `f` over each element like `Each`, then concatenates the results along their leading axis,

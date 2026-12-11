@@ -32,6 +32,7 @@ pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "Recurse") or std.mem.eql(u8, name, "Recurse1")) return 1;
     if (std.mem.eql(u8, name, "conjugate")) return 1;
     if (std.mem.eql(u8, name, "Fanout") or std.mem.eql(u8, name, "Match") or std.mem.eql(u8, name, "Switch") or std.mem.eql(u8, name, "Where")) return 1;
+    if (std.mem.eql(u8, name, "Piecewise")) return 2;
     if (std.mem.eql(u8, name, "InnerProduct")) return 2;
     if (std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill") or std.mem.eql(u8, name, "pickor") or std.mem.eql(u8, name, "rotate.fill")) return 3;
     if (std.mem.eql(u8, name, "Each.fill")) return 2;
@@ -314,6 +315,7 @@ pub const names = [_][]const u8{
     "Switchuiua",
     "Switch",
     "Where",
+    "Piecewise",
     "Sort.with",
     "Unc",
     "Unj",
