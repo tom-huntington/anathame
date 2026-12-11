@@ -1,0 +1,13 @@
+eval = λ\ Match ⟦
+    "acc = acc + _ if acc < _"  Switch ⟦ (last greater,𝕩) kite,𝕩 (first add,𝕩) ⟧
+    "acc = acc + _ if acc > _"  Switch ⟦ (last less,𝕩) kite,𝕩 (first add,𝕩) ⟧
+    "acc = _ - acc if acc < _"  Switch ⟦ (last greater,𝕩) kite,𝕩 (first sub,𝕩) ⟧
+    "acc = _ - acc if acc > _"  Switch ⟦ (last less,𝕩) kite,𝕩 (first sub,𝕩) ⟧
+    "acc = acc + _"             add,𝕩
+    "acc = _ - acc"             sub,𝕩
+⟧
+
+\ lines Fold,2026 eval
+
+# std imports
+# lines = split,@\n
