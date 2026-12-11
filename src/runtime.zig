@@ -812,23 +812,59 @@ fn uncOperation(memory: *ReservedBumpAllocator, instruction: @import("parser.zig
         else => unreachable,
     };
     const from_end = instruction == .uny;
-    if (functionArity(function.*) != 2) return error.WrongNumberOfArguments;
+    const name: []const u8 = switch (instruction) {
+        .unc => "Unc",
+        .unj => "Unj",
+        else => "Uny",
+    };
+    if (functionArity(function.*) != 2) {
+        reportUnc(name, x, "{s} needs a dyadic function, but it was given one of arity {?d}.", .{ name, functionArity(function.*) });
+        return error.WrongNumberOfArguments;
+    }
     const pair = if (x.tuple) |tuple| blk: {
-        if (dimensions != null and dimensions.? != 0) return error.InvalidAxis;
-        if (tuple.len < 2) return error.WrongNumberOfArguments;
+        if (dimensions != null and dimensions.? != 0) {
+            reportUnc(name, x, "{s} on a tuple only splits its top level (rank 0), but rank {d} was selected.", .{ name, dimensions.? });
+            return error.InvalidAxis;
+        }
+        if (tuple.len < 2) {
+            reportUnc(name, x, "{s} splits x into two arguments, so a tuple x needs 2 or more items, but it has {d}.", .{ name, tuple.len });
+            return error.WrongNumberOfArguments;
+        }
         if (from_end) break :blk [2]Value{ if (tuple.len == 2) tuple[0] else .{ .tuple = tuple[0 .. tuple.len - 1] }, tuple[tuple.len - 1] };
         break :blk [2]Value{ tuple[0], if (tuple.len == 2) tuple[1] else .{ .tuple = tuple[1..] } };
     } else blk: {
-        if (x.shape.len == 0) return error.WrongNumberOfArguments;
+        if (x.shape.len == 0) {
+            reportUnc(name, x, "{s} splits x into two arguments, but x is a scalar.", .{name});
+            return error.WrongNumberOfArguments;
+        }
         const rank = dimensions orelse x.shape.len - 1;
-        if (rank >= x.shape.len) return error.InvalidAxis;
-        const count = x.shape[x.shape.len - rank - 1];
-        if (count < 2) return error.WrongNumberOfArguments;
+        if (rank >= x.shape.len) {
+            reportUnc(name, x, "{s} splits an axis of rank-{d} components, so x needs rank {d} or more, but x has rank {d}.", .{ name, rank, rank + 1, x.shape.len });
+            return error.InvalidAxis;
+        }
+        const axis = x.shape.len - rank - 1;
+        const count = x.shape[axis];
+        if (count < 2) {
+            reportUnc(name, x, "{s} splits axis {d} of x into two arguments, so that axis needs length 2 or more, but it has length {d}.", .{ name, axis, count });
+            return error.WrongNumberOfArguments;
+        }
         const axis_polymorphic = @import("builtins/axis_polymorphic.zig");
         const parts = try if (from_end) axis_polymorphic.unsnocComponents(memory.allocator(), x, rank) else if (instruction == .unj) axis_polymorphic.unjoinComponents(memory.allocator(), x, rank) else axis_polymorphic.unconsComponents(memory.allocator(), x, rank);
         break :blk [2]Value{ parts.tuple.?[0], parts.tuple.?[1] };
     };
     return evaluateScope(memory, &.{function.*}, pair[0], pair[1]);
+}
+
+/// Explain why Unc, Unj or Uny could not split its argument.
+fn reportUnc(name: []const u8, x: Value, comptime reason: []const u8, args: anytype) void {
+    std.debug.print("Error in {s}\n", .{name});
+    if (x.tuple) |tuple| std.debug.print("  x: tuple of {d} items\n", .{tuple.len}) else std.debug.print("  x: shape {any}\n", .{x.shape});
+    if (x.tuple != null or x.data.len <= 64) {
+        var buffer: [4096]u8 = undefined;
+        var writer = std.Io.Writer.fixed(&buffer);
+        if (writeValue(&writer, x)) |_| std.debug.print("  x = {s}\n", .{writer.buffered()}) else |_| {}
+    }
+    std.debug.print("  " ++ reason ++ "\n", args);
 }
 
 /// Explain an axis selection the argument's rank cannot satisfy.
