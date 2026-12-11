@@ -7,8 +7,7 @@ eval = λ\ Match ⟦
     "acc = _ - acc"             sub,𝕩
 ⟧
 
-# rows of half-open intervals [a b); the block 0 set is clipped below the cut, block 1 above it
-cutjoin = \\ cut -> sort \ first.block min,cut |φ (last.block max,cut) join.vec canonicalize.intervals
+cutjoin = \\ th -> sort Unc.block \\ min,th |𝒹₂ max,th join.vec canonicalize.intervals
 
 evalp2 = λ\ Match ⟦
     "acc = acc + _ if acc < _"  ([d th] -> th [𝕩-d 𝕩] |> cutjoin)
@@ -19,8 +18,9 @@ evalp2 = λ\ Match ⟦
     "acc = _ - acc"             (k -> k+1-𝕩 |> sort)
 ⟧
 
-\ lines reverse Transform,[2026_2027] evalp2 Each.vec Reduce sub negate total
+\ lines reverse Transform,[2026_2027] evalp2 Unc rsub total
 
 # std imports
 # lines = split,@\n
+# rsub = Flip sub
 # total = \ deshape sum
