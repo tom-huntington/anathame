@@ -28,11 +28,33 @@ comptime {
         }
     }
 }
+const Format = @import("logging.zig").Format;
+pub const DebugFormats = struct { x: Format = .numbers, y: Format = .numbers, o: Format = .numbers };
+
+/// `Debug` followed by suffixes: `.str`, `.complex` or `.shape` set every format,
+/// `.x.str`, `.y.complex`, `.o.shape`, ... set the format of x, y or the result.
+/// The suffixes apply left to right, e.g. `Debug.str.o.shape`. `Debugshape` is `Debug.shape`.
+pub fn debugFormats(name: []const u8) ?DebugFormats {
+    if (std.mem.eql(u8, name, "Debugshape")) return .{ .x = .shape, .y = .shape, .o = .shape };
+    if (!std.mem.startsWith(u8, name, "Debug")) return null;
+    var formats: DebugFormats = .{};
+    var parts = std.mem.splitScalar(u8, name["Debug".len..], '.');
+    if (parts.next().?.len != 0) return null;
+    while (parts.next()) |part| {
+        const target: ?*Format = if (std.mem.eql(u8, part, "x")) &formats.x else if (std.mem.eql(u8, part, "y")) &formats.y else if (std.mem.eql(u8, part, "o")) &formats.o else null;
+        const format_name = if (target != null) parts.next() orelse return null else part;
+        const format: Format = if (std.mem.eql(u8, format_name, "str")) .strings else if (std.mem.eql(u8, format_name, "complex")) .complex else if (std.mem.eql(u8, format_name, "shape")) .shape else return null;
+        if (target) |t| t.* = format else formats = .{ .x = format, .y = format, .o = format };
+    }
+    return formats;
+}
+
 pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "Recurse") or std.mem.eql(u8, name, "Recurse1")) return 1;
     if (std.mem.eql(u8, name, "conjugate")) return 1;
     if (std.mem.eql(u8, name, "Fanout") or std.mem.eql(u8, name, "Match") or std.mem.eql(u8, name, "Switch") or std.mem.eql(u8, name, "Where")) return 1;
     if (std.mem.eql(u8, name, "Piecewise")) return 2;
+    if (debugFormats(name) != null) return 2;
     if (std.mem.eql(u8, name, "InnerProduct")) return 2;
     if (std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill") or std.mem.eql(u8, name, "pickor") or std.mem.eql(u8, name, "rotate.fill")) return 3;
     if (std.mem.eql(u8, name, "Each.fill")) return 2;
@@ -61,7 +83,7 @@ pub fn arity(name: []const u8) ?usize {
         .{ "Repeat", {} },           .{ "Repeat.check", {} }, .{ "Tuples", {} },         .{ "TuplesWith", {} },      .{ "Stencil", {} },  .{ "Overlap", {} },
         .{ "Table", {} },            .{ "Rows", {} },         .{ "Flip", {} },           .{ "Focus", {} },           .{ "Join", {} },
         .{ "Switchuiua", {} },       .{ "Sort.with", {} },    .{ "Unc", {} },            .{ "Unj", {} },             .{ "MapAccum", {} }, .{ "Paths", {} }, .{ "Path", {} },
-        .{ "Debug", {} },            .{ "Debugshape", {} },   .{ "Debug.shape", {} },    .{ "Debug.str", {} },       .{ "Debug.complex", {} },   .{ "Print", {} },
+        .{ "Print", {} },
         .{ "ApplyUnder", {} },       .{ "Mapaccum", {} },     .{ "add", {} },            .{ "mul", {} },             .{ "multiply", {} },
         .{ "sub", {} },              .{ "subtract", {} },     .{ "and", {} },            .{ "or", {} },              .{ "div", {} },
         .{ "divide", {} },           .{ "mod", {} },          .{ "modulo", {} },         .{ "equals", {} },          .{ "not_eq", {} },
@@ -340,11 +362,6 @@ pub const names = [_][]const u8{
     "Find",
     "Diskcache",
     "Assert",
-    "Debug",
-    "Debugshape",
-    "Debug.shape",
-    "Debug.str",
-    "Debug.complex",
     "Print",
     "Repeat",
     "Repeat.check",
@@ -390,6 +407,7 @@ pub const names = [_][]const u8{
     "xlsx",
 };
 pub fn known(name: []const u8) bool {
+    if (debugFormats(name) != null) return true;
     if (std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill") or std.mem.eql(u8, name, "pickor") or std.mem.eql(u8, name, "rotate.fill")) return true;
     if (lookup(name) != null) return true;
     for (names) |n| {

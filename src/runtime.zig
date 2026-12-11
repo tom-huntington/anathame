@@ -340,25 +340,13 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             retain_x = false;
             continue;
         }
-        if (instruction == .debug or instruction == .debugshape or instruction == .debugstr or instruction == .debugcomplex) {
-            const shapes = instruction == .debugshape;
-            const mode: @import("display.zig").Mode = switch (instruction) {
-                .debugstr => .strings,
-                .debugcomplex => .complex,
-                else => .numbers,
-            };
-            const function = switch (instruction) {
-                .debugshape, .debugstr, .debugcomplex, .debug => |f| f.*,
-                else => unreachable,
-            };
-            if (shapes) {
-                try @import("logging.zig").printShapes(first_argument, if (functionArity(function) == 2) second_argument else null, null);
-            } else {
-                const dyadic = functionArity(function) == 2;
-                try @import("logging.zig").printArguments(memory.allocator(), first_argument, if (dyadic) second_argument else null, mode, if (dyadic) null else "input:\n");
-            }
-            const temporary = try evaluateScope(memory, &.{function}, first_argument, second_argument);
-            if (shapes) try @import("logging.zig").printShapes(temporary, null, "result:\n") else try @import("logging.zig").printArguments(memory.allocator(), temporary, null, mode, "result:\n");
+        if (instruction == .debug) {
+            const debug = instruction.debug;
+            const logging = @import("logging.zig");
+            const dyadic = functionArity(debug.function.*) == 2;
+            try logging.printFormatted(memory.allocator(), first_argument, if (dyadic) second_argument else null, debug.x, debug.y, if (dyadic) null else "input:\n");
+            const temporary = try evaluateScope(memory, &.{debug.function.*}, first_argument, second_argument);
+            try logging.printFormatted(memory.allocator(), temporary, null, debug.o, debug.o, "result:\n");
             result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
             first_function = false;
             retain_x = false;
@@ -663,7 +651,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .primitive => |name| @import("primitives.zig").arity(name),
         .pad, .reshape_fill, .pick_or, .rotate_fill, .each_fill, .each_dyadic => 2,
         .partial, .applied, .dynamic_applied => 1,
-        .debug, .debugshape, .debugstr, .debugcomplex => |f| functionArity(f.*),
+        .debug => |debug| functionArity(debug.function.*),
         .assert => 1,
         .print => |p| functionArity(p.function.*),
         .diskcache => |d| functionArity(d.function.*),
