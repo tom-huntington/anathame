@@ -325,14 +325,13 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             continue;
         }
         if (instruction == .assert) {
-            const dyadic = functionArity(instruction.assert.*) == 2;
             const condition = try evaluateScope(memory, &.{instruction.assert.*}, first_argument, second_argument);
             const holds = condition.tuple == null and for (condition.data) |element| {
                 if (element == 0) break false;
             } else true;
             if (!holds) {
                 std.debug.print("Assert failed\n", .{});
-                try @import("logging.zig").printArguments(memory.allocator(), first_argument, if (dyadic) second_argument else null, .numbers, if (dyadic) null else "input:\n");
+                try @import("logging.zig").printArguments(memory.allocator(), first_argument, null, .numbers, "input:\n");
                 try @import("logging.zig").printArguments(memory.allocator(), condition, null, .numbers, "condition:\n");
                 return error.AssertionFailed;
             }
@@ -643,7 +642,8 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .primitive => |name| @import("primitives.zig").arity(name),
         .pad, .reshape_fill, .pick_or, .rotate_fill, .each_fill, .each_dyadic => 2,
         .partial, .applied, .dynamic_applied => 1,
-        .debug, .debugshape, .debugstr, .debugcomplex, .assert => |f| functionArity(f.*),
+        .debug, .debugshape, .debugstr, .debugcomplex => |f| functionArity(f.*),
+        .assert => 1,
         .print => |p| functionArity(p.function.*),
         .diskcache => |d| functionArity(d.function.*),
         .under => |u| functionArity(u.function.*),

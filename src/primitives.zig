@@ -53,7 +53,7 @@ pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "reverse") or std.mem.eql(u8, name, "deshape") or std.mem.eql(u8, name, "deshape.mat") or std.mem.eql(u8, name, "deshape.block") or std.mem.eql(u8, name, "deshape.cell")) return 1;
     if (std.mem.eql(u8, name, "base10") or std.mem.eql(u8, name, "antibase10")) return 1;
     if (std.mem.eql(u8, name, "ints") or std.mem.eql(u8, name, "ints2d") or std.mem.eql(u8, name, "digits") or std.mem.eql(u8, name, "digits2d")) return 1;
-    if (std.mem.eql(u8, name, "Find") or std.mem.eql(u8, name, "Diskcache") or std.mem.eql(u8, name, "MapFold") or std.mem.eql(u8, name, "MapScan") or std.mem.eql(u8, name, "Each") or std.mem.eql(u8, name, "Flatmap") or std.mem.eql(u8, name, "Flatmap.tuple") or std.mem.eql(u8, name, "length") or std.mem.eql(u8, name, "iota") or std.mem.eql(u8, name, "Reduce") or std.mem.eql(u8, name, "Partials") or std.mem.eql(u8, name, "floor") or std.mem.eql(u8, name, "abs") or std.mem.eql(u8, name, "absolute value") or std.mem.eql(u8, name, "sq") or std.mem.eql(u8, name, "parse") or std.mem.eql(u8, name, "to_string") or std.mem.eql(u8, name, "uncons") or std.mem.eql(u8, name, "id") or std.mem.eql(u8, name, "identity")) return 1;
+    if (std.mem.eql(u8, name, "Find") or std.mem.eql(u8, name, "Assert") or std.mem.eql(u8, name, "Diskcache") or std.mem.eql(u8, name, "MapFold") or std.mem.eql(u8, name, "MapScan") or std.mem.eql(u8, name, "Each") or std.mem.eql(u8, name, "Flatmap") or std.mem.eql(u8, name, "Flatmap.tuple") or std.mem.eql(u8, name, "length") or std.mem.eql(u8, name, "iota") or std.mem.eql(u8, name, "Reduce") or std.mem.eql(u8, name, "Partials") or std.mem.eql(u8, name, "floor") or std.mem.eql(u8, name, "abs") or std.mem.eql(u8, name, "absolute value") or std.mem.eql(u8, name, "sq") or std.mem.eql(u8, name, "parse") or std.mem.eql(u8, name, "to_string") or std.mem.eql(u8, name, "uncons") or std.mem.eql(u8, name, "id") or std.mem.eql(u8, name, "identity")) return 1;
     const dyadic = std.StaticStringMap(void).initComptime(.{
         .{ "kite", {} },             .{ "kestrel", {} },      .{ "Uny", {} },            .{ "less_eq", {} },         .{ "greater_eq", {} },
         .{ "Fold", {} },             .{ "Scan", {} },         .{ "Scan.exclusive", {} }, .{ "Partition", {} },       .{ "Split", {} },
@@ -61,7 +61,6 @@ pub fn arity(name: []const u8) ?usize {
         .{ "Table", {} },            .{ "Rows", {} },         .{ "Flip", {} },           .{ "Focus", {} },           .{ "Join", {} },
         .{ "Switchuiua", {} },       .{ "Sort.with", {} },    .{ "Unc", {} },            .{ "Unj", {} },             .{ "MapAccum", {} }, .{ "Paths", {} }, .{ "Path", {} },
         .{ "Debug", {} },            .{ "Debugshape", {} },   .{ "Debug.shape", {} },    .{ "Debug.str", {} },       .{ "Debug.complex", {} },   .{ "Print", {} },
-        .{ "Assert", {} },
         .{ "ApplyUnder", {} },       .{ "Mapaccum", {} },     .{ "add", {} },            .{ "mul", {} },             .{ "multiply", {} },
         .{ "sub", {} },              .{ "subtract", {} },     .{ "and", {} },            .{ "or", {} },              .{ "div", {} },
         .{ "divide", {} },           .{ "mod", {} },          .{ "modulo", {} },         .{ "equals", {} },          .{ "not_eq", {} },

@@ -51,7 +51,7 @@ pub const Instruction = union(enum) {
     debugshape: *const Instruction,
     debugstr: *const Instruction,
     debugcomplex: *const Instruction,
-    /// `Assert f`: the identity on its first argument, failing unless every element of f's result is non-zero.
+    /// `Assert f`: the identity, failing unless every element of f's result is non-zero.
     assert: *const Instruction,
     /// `Print,"msg" f`: print `message` as a string, then call f.
     print: struct { function: *const Instruction, message: @import("runtime.zig").Value },
@@ -1351,13 +1351,22 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
             const function = try a.create(Instruction);
             function.* = operand;
             try result.append(a, .{ .diskcache = .{ .function = function, .code = try a.dupe(u8, joinSpans(s[i + 1], s[last])) } });
-        } else if (std.mem.eql(u8, name, "Assert") or std.mem.eql(u8, name, "Debug") or std.mem.eql(u8, name, "Debugshape") or std.mem.eql(u8, name, "Debug.shape") or std.mem.eql(u8, name, "Debug.str") or std.mem.eql(u8, name, "Debug.complex")) {
+        } else if (std.mem.eql(u8, name, "Assert")) {
+            const operand = result.pop() orelse return error.ExpectedFunction;
+            if (instruction == .partial or @import("runtime.zig").functionArity(operand) != 1) {
+                std.debug.print("`Assert f` takes a monadic function.\n", .{});
+                return error.WrongNumberOfArguments;
+            }
+            const function = try a.create(Instruction);
+            function.* = operand;
+            try result.append(a, .{ .assert = function });
+        } else if (std.mem.eql(u8, name, "Debug") or std.mem.eql(u8, name, "Debugshape") or std.mem.eql(u8, name, "Debug.shape") or std.mem.eql(u8, name, "Debug.str") or std.mem.eql(u8, name, "Debug.complex")) {
             const operand = result.pop() orelse return error.ExpectedFunction;
             const arity = @import("runtime.zig").functionArity(operand) orelse return error.ExpectedFunction;
             if (instruction == .partial and arity != 2) return error.WrongNumberOfArguments;
             const function = try a.create(Instruction);
             function.* = operand;
-            var bound: Instruction = if (std.mem.eql(u8, name, "Assert")) .{ .assert = function } else if (std.mem.eql(u8, name, "Debug")) .{ .debug = function } else if (std.mem.eql(u8, name, "Debug.str")) .{ .debugstr = function } else if (std.mem.eql(u8, name, "Debug.complex")) .{ .debugcomplex = function } else .{ .debugshape = function };
+            var bound: Instruction = if (std.mem.eql(u8, name, "Debug")) .{ .debug = function } else if (std.mem.eql(u8, name, "Debug.str")) .{ .debugstr = function } else if (std.mem.eql(u8, name, "Debug.complex")) .{ .debugcomplex = function } else .{ .debugshape = function };
             if (instruction == .partial) {
                 const logged = try a.create(Instruction);
                 logged.* = bound;
