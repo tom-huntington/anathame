@@ -7,18 +7,20 @@ eval = λ\ Match ⟦
     "acc = _ - acc"             sub,𝕩
 ⟧
 
-keepflat = \\ deshape |ψ keep
+# rows of half-open intervals [a b); the block 0 set is clipped below the cut, block 1 above it
+cutjoin = \\ cut -> sort \ first.block min,cut |φ (last.block max,cut) join.vec canonicalize.intervals
 
 evalp2 = λ\ Match ⟦
-    "acc = acc + _ if acc < _"  ([d th] -> [𝕩 𝕩-d] [𝕩>th-1 𝕩-d<th] |> keepflat)
-    "acc = acc + _ if acc > _"  ([d th] -> [𝕩 𝕩-d] [𝕩<th+1 𝕩-d>th] |> keepflat)
-    "acc = _ - acc if acc < _"  ([k th] -> [𝕩 k-𝕩] [𝕩>th-1 k-𝕩<th] |> keepflat)
-    "acc = _ - acc if acc > _"  ([k th] -> [𝕩 k-𝕩] [𝕩<th+1 k-𝕩>th] |> keepflat)
+    "acc = acc + _ if acc < _"  ([d th] -> th [𝕩-d 𝕩] |> cutjoin)
+    "acc = acc + _ if acc > _"  ([d th] -> th+1 [𝕩 𝕩-d] |> cutjoin)
+    "acc = _ - acc if acc < _"  ([k th] -> th [k+1-𝕩 𝕩] |> cutjoin)
+    "acc = _ - acc if acc > _"  ([k th] -> th+1 [𝕩 k+1-𝕩] |> cutjoin)
     "acc = acc + _"             sub^𝕩
-    "acc = _ - acc"             sub,𝕩
+    "acc = _ - acc"             (k -> k+1-𝕩 |> sort)
 ⟧
 
-\ lines reverse Transform,[2026] evalp2 length
+\ lines reverse Transform,[2026_2027] evalp2 Each.vec Reduce sub negate total
 
 # std imports
 # lines = split,@\n
+# total = \ deshape sum
