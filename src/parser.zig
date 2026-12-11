@@ -44,6 +44,9 @@ pub const Instruction = union(enum) {
     switch_fn: struct { yes: *const Instruction, no: *const Instruction },
     /// `Switch [{makeindex f0 f1 ...}]`: call makeindex, then the function it selects, with the same arguments.
     switch_list: struct { index: *const Instruction, branches: []const Instruction, arity: usize },
+    /// `Where [{makeindex f0 f1 ...}]`: call every function with the same arguments; each element of the
+    /// result is the element of the branch that makeindex's result names at that position.
+    where: struct { index: *const Instruction, branches: []const Instruction, arity: usize },
     unc: *const Instruction,
     unj: *const Instruction,
     uny: *const Instruction,
@@ -1423,6 +1426,16 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
             try result.append(a, .{ .switch_list = .{ .index = &functions[0], .branches = functions[1..], .arity = arity } });
         } else if (std.mem.eql(u8, name, "Fanout")) {
             const items = try popArguments(&result, name);
+        } else if (std.mem.eql(u8, name, "Where")) {
+            const functions = try popArguments(&result, name);
+            if (functions.len < 2) {
+                std.debug.print("`Where [{{makeindex f0 f1 ...}}]` takes an index function and at least one branch.\n", .{});
+                return error.WrongNumberOfArguments;
+            }
+            const arity = @import("runtime.zig").functionArity(functions[0]) orelse 1;
+            if (arity != 1 and arity != 2) return error.WrongNumberOfArguments;
+            for (functions) |function| try requireListArity(function, name, arity);
+            try result.append(a, .{ .where = .{ .index = &functions[0], .branches = functions[1..], .arity = arity } });
             // A nested list is a row: `Fanout [{[{f g}] [{h k}]}]` is `Fanout [{(Fanout [{f g}]) (Fanout [{h k}])}]`.
             const functions = try a.alloc(Instruction, items.len);
             for (functions, items) |*function, item| {

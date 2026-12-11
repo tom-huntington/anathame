@@ -214,6 +214,30 @@ pub fn switchList(memory: *ReservedBumpAllocator, x: Value, y: Value, s: @FieldT
     return evaluateScope(memory, &.{s.branches[@intFromFloat(i)]}, x, second);
 }
 
+/// Call the index function and every branch with the same arguments. The results must share a shape;
+/// each element of the result is taken from the branch the index names at that position.
+pub fn where(memory: *ReservedBumpAllocator, x: Value, y: Value, s: @FieldType(@import("../parser.zig").Instruction, "where")) anyerror!Value {
+    const a = memory.allocator();
+    const second = if (s.arity == 1) x else y;
+    const index = try evaluateScope(memory, &.{s.index.*}, x, second);
+    if (index.tuple != null) return error.ExpectedArray;
+    const results = try a.alloc(Value, s.branches.len);
+    for (s.branches, results) |branch, *result| {
+        result.* = try evaluateScope(memory, &.{branch}, x, second);
+        if (result.tuple != null) return error.ExpectedArray;
+        if (!std.mem.eql(usize, result.shape, index.shape)) return shapeMismatch("Where", &.{ index, result.* });
+    }
+    const data = try a.alloc(f64, index.data.len);
+    for (data, index.data, 0..) |*item, i, position| {
+        if (i != @floor(i) or i < 0 or i >= @as(f64, @floatFromInt(s.branches.len))) {
+            std.debug.print("Where: index {d} is not one of the {d} branches\n", .{ i, s.branches.len });
+            return error.IndexOutOfBounds;
+        }
+        item.* = results[@intFromFloat(i)].data[position];
+    }
+    return .{ .data = data, .shape = try a.dupe(usize, index.shape) };
+}
+
 /// `Switch.comp`: a monadic switch is called on each rank-`dimensions` component of `x`; a dyadic
 /// one on each pair of components of `x` and `y`, whose frames broadcast like numpy. The results are stacked.
 pub fn switchComponents(memory: *ReservedBumpAllocator, x: Value, y: Value, function: *const @import("../parser.zig").Instruction, dimensions: usize) anyerror!Value {
