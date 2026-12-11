@@ -537,11 +537,16 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             const end = if (is_implicit) close else if (monadic) ")" else "}";
             var local_names = try names.clone(a);
             defer local_names.deinit(a);
-            // In an argument list, an implicit lambda is one item: it ends at the end of its line,
-            // so the lambdas on the lines of `Match [{...}]` are siblings, not nested.
-            const full_source = lexer.source;
-            defer lexer.source = full_source;
-            if (argument_list and is_implicit) lexer.source = lexer.source[0..try itemEnd(lexer.*)];
+            // An implicit lambda runs to the end of the argument list, so it must be the last item:
+            // on later lines it would swallow the other items. Write it in parentheses instead.
+            if (argument_list and is_implicit) {
+                var look = lexer.*;
+                look.offset = try itemEnd(lexer.*);
+                if (try look.next()) |next| if (!isClose(next)) {
+                    reportAt(next, "InvalidSyntax: an implicit lambda in an argument list runs to the list's end, so it would swallow `{s}`; write the lambda in parentheses: `(\\ ... -> ...)`.\n", .{next});
+                    return error.InvalidSyntax;
+                };
+            }
             const parameters_start = lexer.offset;
             const parameters = if (placeholder_form) |form| try placeholderParameters(a, form, lexer.*, &local_names) else try lambdaParameters(a, lexer, &local_names);
             const parameters_end = lexer.offset;
