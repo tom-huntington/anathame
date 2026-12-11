@@ -1173,6 +1173,27 @@ pub fn coupleComponents(a: std.mem.Allocator, x: Value, y: Value, dimensions: us
 /// An argument of rank `dimensions` is a single component, and one of lower rank repeats cyclically
 /// to fill a component, as in Uiua's join; the frames around that axis broadcast like numpy:
 /// `[1_2 5_6] [3 4] |> join.vec` is `[1_2 5_6 3_4]` and `[1_2 5_6] 0 |> join.vec` is `[1_2 5_6 0_0]`.
+/// `reshape.vec,[2 2]`: reshape the trailing `dimensions` axes of `x` to `new_shape`, keeping the
+/// leading axes. Exact only: the trailing axes must hold as many elements as `new_shape`.
+pub fn reshapeComponents(a: std.mem.Allocator, x: Value, new_shape: Value, dimensions: usize) !Value {
+    if (x.tuple != null or new_shape.tuple != null) return error.ExpectedArray;
+    if (new_shape.shape.len > 1) return error.InvalidInput;
+    if (x.shape.len < dimensions) return error.InvalidAxis;
+    const frame = x.shape[0 .. x.shape.len - dimensions];
+    var old_count: usize = 1;
+    for (x.shape[frame.len..]) |dim| old_count *= dim;
+    const shape = try a.alloc(usize, frame.len + new_shape.data.len);
+    @memcpy(shape[0..frame.len], frame);
+    var new_count: usize = 1;
+    for (new_shape.data, shape[frame.len..]) |n, *dim| {
+        if (std.math.isNan(n) or @trunc(n) != n or n < 0 or n >= @as(f64, @floatFromInt(std.math.maxInt(usize)))) return error.InvalidInput;
+        dim.* = @intFromFloat(n);
+        new_count = try std.math.mul(usize, new_count, dim.*);
+    }
+    if (new_count != old_count) return @import("../runtime.zig").shapeMismatch("reshape", &.{ x, new_shape });
+    return .{ .data = x.data, .shape = shape };
+}
+
 pub fn joinComponents(a: std.mem.Allocator, x_: Value, y_: Value, dimensions: usize) !Value {
     if (x_.tuple != null or y_.tuple != null) return error.ExpectedArray;
     if (x_.shape.len < dimensions and y_.shape.len < dimensions) return error.InvalidAxis;
