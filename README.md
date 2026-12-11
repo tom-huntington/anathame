@@ -11,6 +11,7 @@ a |comb1 b c |comb2 d = comb2(comb1(a b c) d)
 
 The diagrams at https://www.uiua.org/docs/combinators are most helpful. `|b` and `|b₁` are implicit. Combinators are written with ASCII names, e.g. `|sig`, `|phi1`, `|chi`, or their Unicode spellings `|σ`, `|φ₁`, `|χ`. The single-letter combinators are spelt with Mathematical Script letters: `|𝒷` `|𝓈` `|𝒹` `|𝒹₂` `|𝓃` `|𝓍` `𝓌` `𝒸`.
 `anathame fmt <file>...` rewrites ASCII names to Unicode (also `lambda` `Lambda` `_x` `_y` `_f` `_g` to `λ` `Λ` `𝕩` `𝕪` `𝕗` `𝕘`, and `inf` to `∞`); `run` does this before running, and `watch` on each change. It also lists the standard library definitions a file uses, such as `differences = Stencil,2 Flip sub`, in an `# std imports` comment at the end of the file.
+In a dyadic scope the implicit composition is `|b₁`, so the first function must be dyadic: a monadic one would discard the second argument, and is an error. To transform one argument first use `|delta` (x), `|d` (y) or `|psi` (both).
 The 3-function combinators check the first function's arity: `|d2`/`|x` take a monadic one, `|chi`/`|phi1` a dyadic one.
 
 | Arity pattern | Combinator  | Definition |

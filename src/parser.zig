@@ -937,7 +937,14 @@ fn requireListArity(function: Instruction, name: []const u8, arity: usize) !void
         std.debug.print(" is not.\n", .{});
         return error.WrongNumberOfArguments;
     }
-    if (function == .scope) try validateCombinatorArity(function.scope.instructions, arity);
+    if (function == .scope) try validateNestedScope(function);
+}
+
+// A scope with parameters was validated when parsed: its body is a value expression,
+// or, when curried, a function of fewer arguments than the scope takes.
+fn validateNestedScope(instruction: Instruction) anyerror!void {
+    if (instruction.scope.parameters.len != 0) return;
+    try validateCombinatorArity(instruction.scope.instructions, instruction.scope.arity);
 }
 
 // Place a prefix combinator after the first bound function of each branch.
@@ -1010,6 +1017,22 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
         }
         return validateCombinatorArity(body[1..], 2);
     }
+    // A dyadic body composes with b₁, which needs a dyadic first function. A monadic
+    // first function would start a b chain and silently discard the second argument,
+    // unless a combinator taking a monadic first function (|d, |delta, |psi, ...) follows it.
+    if (declared == 2 and body.len > 0 and body[0] != .combinator and
+        @import("runtime.zig").functionArity(body[0]) == 1)
+    {
+        const first_combinator: ?Combinator = for (body) |instruction| {
+            if (instruction == .combinator) break instruction.combinator.kind;
+        } else null;
+        if (first_combinator == null or first_combinator.? == .b) {
+            std.debug.print("WrongNumberOfArguments: a dyadic function cannot start with the monadic function ", .{});
+            printArityInstruction(body[0]);
+            std.debug.print(": it would discard the second argument.\n  Composition in a dyadic scope is b₁, whose first function is dyadic; b is monadic.\n  To transform one argument use |delta (x), |d (y) or |psi (both), e.g. `f |d g` is x y -> g(x, f(y)).\n", .{});
+            return error.WrongNumberOfArguments;
+        }
+    }
     // Ordinary composition passes one result onward (B/B1). Only an
     // explicit combinator may supply two arguments to a later function.
     var available = declared;
@@ -1068,7 +1091,7 @@ fn validateCombinatorArity(body: []const Instruction, declared: usize) !void {
             continue;
         }
         if (index == 0) prefix_arity = @import("runtime.zig").functionArity(instruction);
-        if (instruction == .scope) try validateCombinatorArity(instruction.scope.instructions, instruction.scope.arity);
+        if (instruction == .scope) try validateNestedScope(instruction);
         // A literal pipeline supplies its own arguments, independent of this scope.
         const self_supplied = instruction == .scope and instruction.scope.default_arguments != null;
         if (explicit_operands > 0 and available == 2) {
