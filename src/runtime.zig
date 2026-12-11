@@ -38,7 +38,7 @@ pub fn combinatorFunctionArguments(name: []const u8, expected: usize, actual: us
     return error.ExpectedFunction;
 }
 
-fn printDiagnosticValue(value: Value) void {
+pub fn printDiagnosticValue(value: Value) void {
     if (value.tuple) |items| {
         std.debug.print("tuple (", .{});
         for (items, 0..) |item, i| {

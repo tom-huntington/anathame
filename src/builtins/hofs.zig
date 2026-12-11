@@ -218,7 +218,9 @@ pub fn switchList(memory: *ReservedBumpAllocator, x: Value, y: Value, s: @FieldT
 /// the scalar `x` on `x`. The intervals are `(-inf, t0)`, `[t0, t1)`, ..., `[t(n-1), inf)`.
 pub fn piecewise(memory: *ReservedBumpAllocator, x: Value, y: Value, functions: []const @import("../parser.zig").Instruction) anyerror!Value {
     if (x.tuple != null or x.shape.len != 0) {
-        std.debug.print("Piecewise: the first argument must be a scalar\n", .{});
+        std.debug.print("Piecewise: the first argument must be a scalar, got ", .{});
+        runtime.printDiagnosticValue(x);
+        std.debug.print("\n", .{});
         return error.ExpectedScalar;
     }
     if (y.tuple != null or y.shape.len > 1) {
