@@ -7,16 +7,18 @@ eval = λ\ Match ⟦
     "acc = _ - acc"             sub,𝕩
 ⟧
 
+keepflat = \\ deshape |ψ keep
+
 evalp2 = λ\ Match ⟦
-    "acc = acc + _ if acc < _"  ([d th] -> [𝕩 𝕩-d] [𝕩>th-1 𝕩-d<th] |> keep)
-    "acc = acc + _ if acc > _"  ([d th] -> [𝕩 𝕩-d] [𝕩<th+1 𝕩-d>th] |> keep)
-    "acc = _ - acc if acc < _"  ([k th] -> [𝕩 k-𝕩] [𝕩>th-1 k-𝕩<th] |> keep)
-    "acc = _ - acc if acc > _"  ([k th] -> [𝕩 k-𝕩] [𝕩<th+1 k-𝕩>th] |> keep)
+    "acc = acc + _ if acc < _"  ([d th] -> [𝕩 𝕩-d] [𝕩>th-1 𝕩-d<th] |> keepflat)
+    "acc = acc + _ if acc > _"  ([d th] -> [𝕩 𝕩-d] [𝕩<th+1 𝕩-d>th] |> keepflat)
+    "acc = _ - acc if acc < _"  ([k th] -> [𝕩 k-𝕩] [𝕩>th-1 k-𝕩<th] |> keepflat)
+    "acc = _ - acc if acc > _"  ([k th] -> [𝕩 k-𝕩] [𝕩<th+1 k-𝕩>th] |> keepflat)
     "acc = acc + _"             sub^𝕩
     "acc = _ - acc"             sub,𝕩
 ⟧
 
-\ lines reverse Monadicfold,[2026] evalp2 length
+\ lines reverse Transform,[2026] evalp2 length
 
 # std imports
 # lines = split,@\n
