@@ -501,21 +501,27 @@ pub fn iota(a: std.mem.Allocator, x: Value, _: Value) !Value {
 }
 
 /// Extract integer-bearing lines as rows of a matrix, or a tuple of rows when their lengths differ.
+/// A '-' directly before a run of digits makes it negative.
 pub fn ints2d(a: std.mem.Allocator, x: Value, _: Value) !Value {
-    return extractNumbers(a, x, true, true);
+    return extractNumbers(a, x, true, true, true);
+}
+
+/// As ints2d, but every number is non-negative: a '-' is a separator.
+pub fn nats2d(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    return extractNumbers(a, x, true, true, false);
 }
 
 /// Extract individual ASCII digits as a vector.
 pub fn digits(a: std.mem.Allocator, x: Value, _: Value) !Value {
-    return extractNumbers(a, x, false, false);
+    return extractNumbers(a, x, false, false, false);
 }
 
 /// Extract digit-bearing lines as equally sized rows of a matrix.
 pub fn digits2d(a: std.mem.Allocator, x: Value, _: Value) !Value {
-    return extractNumbers(a, x, true, false);
+    return extractNumbers(a, x, true, false, false);
 }
 
-pub fn extractNumbers(a: std.mem.Allocator, x: Value, matrix: bool, integers: bool) !Value {
+pub fn extractNumbers(a: std.mem.Allocator, x: Value, matrix: bool, integers: bool, signed: bool) !Value {
     if (x.tuple != null or x.shape.len > 1) return error.InvalidInput;
     var numbers: std.ArrayList(f64) = .empty;
     defer numbers.deinit(a);
@@ -527,6 +533,7 @@ pub fn extractNumbers(a: std.mem.Allocator, x: Value, matrix: bool, integers: bo
     var rows: usize = 0;
     var number: f64 = 0;
     var in_digits = false;
+    var negative = false;
     for (0..x.data.len + 1) |i| {
         const character = if (i < x.data.len) x.data[i] else '\n';
         if (!std.math.isFinite(character) or character < 0 or character > 0x10ffff or
@@ -534,13 +541,14 @@ pub fn extractNumbers(a: std.mem.Allocator, x: Value, matrix: bool, integers: bo
             return error.InvalidInput;
         if (character >= '0' and character <= '9') {
             if (integers) {
+                if (!in_digits) negative = signed and i > 0 and x.data[i - 1] == '-';
                 number = number * 10 + character - '0';
                 in_digits = true;
             } else {
                 try numbers.append(a, character - '0');
             }
         } else if (in_digits) {
-            try numbers.append(a, number);
+            try numbers.append(a, if (negative) -number else number);
             number = 0;
             in_digits = false;
         }

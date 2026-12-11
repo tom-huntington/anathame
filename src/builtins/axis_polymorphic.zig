@@ -346,9 +346,19 @@ pub fn parse(a: std.mem.Allocator, x: Value, _: Value) !Value {
 }
 
 /// Extract contiguous runs of ASCII digits along the trailing axis, skipping empty rows.
+/// A '-' directly before a run of digits makes it negative.
 pub fn ints(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    return extractIntegers(a, x, true, "ints");
+}
+
+/// As ints, but every number is non-negative: a '-' is a separator.
+pub fn nats(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    return extractIntegers(a, x, false, "nats");
+}
+
+fn extractIntegers(a: std.mem.Allocator, x: Value, signed: bool, name: []const u8) !Value {
     if (x.tuple != null) return error.InvalidInput;
-    if (x.shape.len <= 1) return @import("axis_monomorphic.zig").extractNumbers(a, x, false, true);
+    if (x.shape.len <= 1) return @import("axis_monomorphic.zig").extractNumbers(a, x, false, true, signed);
     const cell_width = x.shape[x.shape.len - 1];
     var cells: usize = 1;
     for (x.shape[0 .. x.shape.len - 1]) |dim| cells = try std.math.mul(usize, cells, dim);
@@ -361,12 +371,12 @@ pub fn ints(a: std.mem.Allocator, x: Value, _: Value) !Value {
         const row = try @import("axis_monomorphic.zig").extractNumbers(a, .{
             .data = x.data[i * cell_width ..][0..cell_width],
             .shape = &.{cell_width},
-        }, false, true);
+        }, false, true, signed);
         defer a.free(row.data);
         defer a.free(row.shape);
         if (row.data.len == 0) continue;
         if (width) |expected| {
-            if (row.data.len != expected) return @import("../runtime.zig").shapeMismatchIndexed(@src().fn_name, &.{
+            if (row.data.len != expected) return @import("../runtime.zig").shapeMismatchIndexed(name, &.{
                 .{ .data = numbers.items[0..expected], .shape = &.{expected} }, row,
             }, &.{ first_row, i });
         } else {
