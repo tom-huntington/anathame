@@ -235,16 +235,16 @@ fn runOnce(memory: *@import("anathame").ReservedBumpAllocator, io: std.Io, optio
     try writeOutput(memory, io, result, "", displayMode(code));
 }
 
-/// Reads an `@path` input file, refusing one with a carriage return: a CRLF file
-/// would leave a `\r` at the end of every line that `lines` splits off.
+/// Reads an `@path` input file, dropping every carriage return: a CRLF file
+/// would otherwise leave a `\r` at the end of every line that `lines` splits off.
 fn readInputFile(a: std.mem.Allocator, io: std.Io, path: []const u8) ![]const u8 {
     const text = try std.Io.Dir.cwd().readFileAlloc(io, path, a, .unlimited);
-    if (std.mem.indexOfScalar(u8, text, '\r')) |offset| {
-        const line = 1 + std.mem.count(u8, text[0..offset], "\n");
-        std.debug.print("{s}:{d}: input file contains a carriage return (\\r); convert it to LF line endings\n", .{ path, line });
-        std.process.exit(1);
-    }
-    return text;
+    var len: usize = 0;
+    for (text) |byte| if (byte != '\r') {
+        text[len] = byte;
+        len += 1;
+    };
+    return text[0..len];
 }
 
 /// Removes one trailing `\n`.
