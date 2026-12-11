@@ -145,6 +145,61 @@ pub fn difference(a: std.mem.Allocator, x: Value, y: Value) !Value {
     return .{ .data = try data.toOwnedSlice(a), .shape = shape };
 }
 
+/// Merge a list of half-open intervals `[start, end)`, the rows of a `[n 2]` matrix, into the
+/// fewest disjoint intervals covering the same points, sorted by start. Intervals need not be
+/// sorted; overlapping and touching ones (`[a b)` and `[b c)`) merge, and empty ones (`start = end`)
+/// are dropped. Leading axes are batched, and every batch must merge to the same number of intervals.
+pub fn @"canonicalize.intervals"(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    if (x.tuple != null) return error.ExpectedArray;
+    const rank = x.shape.len;
+    if (rank < 2 or x.shape[rank - 1] != 2) return error.InvalidInput;
+    const rows = x.shape[rank - 2];
+    const groups = if (rows == 0) 0 else x.data.len / (2 * rows);
+    const intervals = try a.alloc([2]f64, rows);
+    defer a.free(intervals);
+    var data: std.ArrayList(f64) = .empty;
+    defer data.deinit(a);
+    var result_count: ?usize = null;
+    for (0..groups) |group| {
+        for (intervals, 0..) |*interval, i| {
+            const start = x.data[(group * rows + i) * 2];
+            const end = x.data[(group * rows + i) * 2 + 1];
+            if (std.math.isNan(start) or std.math.isNan(end) or start > end) return error.InvalidInput;
+            interval.* = .{ start, end };
+        }
+        std.mem.sort([2]f64, intervals, {}, struct {
+            fn less(_: void, l: [2]f64, r: [2]f64) bool {
+                return l[0] < r[0];
+            }
+        }.less);
+        var merged: usize = 0;
+        var current: ?[2]f64 = null;
+        for (intervals) |interval| {
+            if (interval[0] == interval[1]) continue;
+            if (current) |*c| {
+                if (interval[0] <= c[1]) {
+                    c[1] = @max(c[1], interval[1]);
+                    continue;
+                }
+                try data.appendSlice(a, c);
+                merged += 1;
+            }
+            current = interval;
+        }
+        if (current) |c| {
+            try data.appendSlice(a, &c);
+            merged += 1;
+        }
+        if (result_count) |expected| {
+            if (merged != expected) return @import("../runtime.zig").shapeMismatch(@src().fn_name, &.{x});
+        } else result_count = merged;
+    }
+    const shape = try a.dupe(usize, x.shape);
+    errdefer a.free(shape);
+    shape[rank - 2] = result_count orelse 0;
+    return .{ .data = try data.toOwnedSlice(a), .shape = shape };
+}
+
 /// Euclidean distance, reducing the trailing axis after pervasive subtraction.
 /// Scalars return their absolute difference; empty vectors have distance zero.
 pub fn distance(a: std.mem.Allocator, x: Value, y: Value) !Value {

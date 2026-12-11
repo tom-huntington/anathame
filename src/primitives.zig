@@ -66,7 +66,7 @@ pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "adjacency_matrix")) return 1;
     if (std.mem.eql(u8, name, "where") or std.mem.eql(u8, name, "unwhere")) return 1;
     if (std.mem.eql(u8, name, "rise") or std.mem.eql(u8, name, "fall")) return 1;
-    if (std.mem.eql(u8, name, "squeeze")) return 1;
+    if (std.mem.eql(u8, name, "squeeze") or std.mem.eql(u8, name, "canonicalize.intervals")) return 1;
     if (std.mem.eql(u8, name, "strip")) return 1;
     if (std.mem.eql(u8, name, "debug") or std.mem.eql(u8, name, "debugshape") or std.mem.eql(u8, name, "debug.shape") or std.mem.eql(u8, name, "debug.str") or std.mem.eql(u8, name, "debug.complex")) return 1;
     if (std.mem.eql(u8, name, "not") or std.mem.eql(u8, name, "negate") or std.mem.eql(u8, name, "sign") or std.mem.eql(u8, name, "inv") or std.mem.eql(u8, name, "round") or std.mem.eql(u8, name, "ceil")) return 1;
