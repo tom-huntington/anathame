@@ -646,9 +646,18 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             if (selected_component) |c| previous.* = c.function.*;
             const name = if (previous.* == .primitive) previous.primitive else "";
             if (previous.* != .primitive and previous.* != .scope and previous.* != .pad and previous.* != .reshape_fill and previous.* != .pick_or and previous.* != .rotate_fill and previous.* != .triadic_applied) return error.ExpectedFunction;
-            if (previous.* == .scope and previous.scope.arity != 2) return error.WrongNumberOfArguments;
+            if (previous.* == .scope and previous.scope.arity != 2) {
+                reportAt(token, "WrongNumberOfArguments: `,` binds the right argument of a dyadic function, but the scope before it has arity {d} (in `{s}`)\n", .{ previous.scope.arity, lexer.function_name orelse "<anonymous>" });
+                return error.WrongNumberOfArguments;
+            }
             const is_filled = previous.* == .primitive and isFilledTriadic(name);
-            if (previous.* == .primitive and !is_filled and try @import("primitives.zig").requireArity(name) != 2) return error.WrongNumberOfArguments;
+            if (previous.* == .primitive and !is_filled) {
+                const arity = try @import("primitives.zig").requireArity(name);
+                if (arity != 2) {
+                    reportAt(token, "WrongNumberOfArguments: `,` binds the right argument of a dyadic function, but `{s}` has arity {d} (in `{s}`)\n", .{ name, arity, lexer.function_name orelse "<anonymous>" });
+                    return error.WrongNumberOfArguments;
+                }
+            }
             const raw_argument = (try lexer.next()) orelse return error.ExpectedLiteral;
             // Regex pattern literals preserve backslashes for the regex parser: `regex.ismatch,"\d+"`.
             const argument = if (std.mem.startsWith(u8, name, "regex.") and raw_argument[0] == '"') try std.mem.replaceOwned(u8, a, raw_argument, "\\", "\\\\") else raw_argument;
