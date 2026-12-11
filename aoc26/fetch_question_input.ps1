@@ -22,6 +22,14 @@ $inputPath = Join-Path $PSScriptRoot "$Day.in"
 $part1Path = "${prefix}_part1only.html"
 $part2Path = "${prefix}.html"
 
+foreach ($extension in 'an', 'ex') {
+    $path = Join-Path $PSScriptRoot "$Day.$extension"
+    if (-not (Test-Path -LiteralPath $path)) {
+        New-Item -ItemType File -Path $path | Out-Null
+        Write-Host "Created $path"
+    }
+}
+
 if ((Test-Path -LiteralPath $inputPath) -and
     (Test-Path -LiteralPath $part1Path) -and
     (Test-Path -LiteralPath $part2Path)) {
