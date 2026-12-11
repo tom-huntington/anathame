@@ -818,6 +818,41 @@ pub fn scan(memory: *ReservedBumpAllocator, x: Value, seed: ?Value, function: *c
 }
 
 /// Left fold independently along each trailing-axis vector.
+/// `Monadicfold,seed f`: fold `f` over the items of a tuple or the rows of an array, keeping a list of
+/// states that starts as `[seed]`. Each step calls `f state item` for every state and concatenates the
+/// results: a result of the seed's shape is one state, one rank higher is a list of states (possibly empty).
+/// Returns the final states, shape `{n}` ++ the seed's shape.
+pub fn monadicFold(memory: *ReservedBumpAllocator, x: Value, seed: Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
+    if (functionArity(function.*) != 2) return error.WrongNumberOfArguments;
+    if (seed.tuple != null) return error.ExpectedArray;
+    const a = memory.allocator();
+    const state_shape = seed.shape;
+    const state_size = seed.data.len;
+    var states: Value = .{ .data = seed.data, .shape = try std.mem.concat(a, usize, &.{ &.{1}, state_shape }) };
+    const items: Value = if (x.tuple != null or x.shape.len > 0) x else .{ .data = x.data, .shape = try a.dupe(usize, &.{1}) };
+    const count = if (items.tuple) |tuple| tuple.len else items.shape[0];
+    for (0..count) |i| {
+        const checkpoint = memory.checkpoint();
+        const item = if (items.tuple) |tuple| tuple[i] else try rowArgument(a, items, i);
+        var data: std.ArrayList(f64) = .empty;
+        var length: usize = 0;
+        for (0..states.shape[0]) |s| {
+            const state: Value = .{ .data = states.data[s * state_size ..][0..state_size], .shape = state_shape };
+            const result = try evaluateScope(memory, &.{function.*}, state, item);
+            if (result.tuple != null) return error.ExpectedArray;
+            if (std.mem.eql(usize, result.shape, state_shape)) {
+                length += 1;
+            } else if (result.shape.len == state_shape.len + 1 and std.mem.eql(usize, result.shape[1..], state_shape)) {
+                length += result.shape[0];
+            } else return shapeMismatch("Monadicfold: f must return a state or a list of states", &.{ state, result });
+            try data.appendSlice(a, result.data);
+        }
+        const next: Value = .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{length}, state_shape }) };
+        states = try @import("../memory.zig").ReturnImpl(memory, checkpoint, next);
+    }
+    return states;
+}
+
 pub fn reduce(memory: *ReservedBumpAllocator, x: Value, seed: ?Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
     if (functionArity(function.*) != 2) return error.WrongNumberOfArguments;
     // Tuples fold left over their items, e.g. Reduce join concatenates them.

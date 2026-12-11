@@ -57,7 +57,7 @@ pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "Find") or std.mem.eql(u8, name, "Assert") or std.mem.eql(u8, name, "Diskcache") or std.mem.eql(u8, name, "MapFold") or std.mem.eql(u8, name, "MapScan") or std.mem.eql(u8, name, "Each") or std.mem.eql(u8, name, "Flatmap") or std.mem.eql(u8, name, "Flatmap.tuple") or std.mem.eql(u8, name, "length") or std.mem.eql(u8, name, "iota") or std.mem.eql(u8, name, "Reduce") or std.mem.eql(u8, name, "Partials") or std.mem.eql(u8, name, "floor") or std.mem.eql(u8, name, "abs") or std.mem.eql(u8, name, "absolute value") or std.mem.eql(u8, name, "sq") or std.mem.eql(u8, name, "parse") or std.mem.eql(u8, name, "to_string") or std.mem.eql(u8, name, "uncons") or std.mem.eql(u8, name, "id") or std.mem.eql(u8, name, "identity")) return 1;
     const dyadic = std.StaticStringMap(void).initComptime(.{
         .{ "kite", {} },             .{ "kestrel", {} },      .{ "Uny", {} },            .{ "less_eq", {} },         .{ "greater_eq", {} },
-        .{ "Fold", {} },             .{ "Scan", {} },         .{ "Scan.exclusive", {} }, .{ "Partition", {} },       .{ "Split", {} },
+        .{ "Fold", {} },             .{ "Monadicfold", {} },  .{ "Scan", {} },         .{ "Scan.exclusive", {} }, .{ "Partition", {} },       .{ "Split", {} },
         .{ "Repeat", {} },           .{ "Repeat.check", {} }, .{ "Tuples", {} },         .{ "TuplesWith", {} },      .{ "Stencil", {} },  .{ "Overlap", {} },
         .{ "Table", {} },            .{ "Rows", {} },         .{ "Flip", {} },           .{ "Focus", {} },           .{ "Join", {} },
         .{ "Switchuiua", {} },       .{ "Sort.with", {} },    .{ "Unc", {} },            .{ "Unj", {} },             .{ "MapAccum", {} }, .{ "Paths", {} }, .{ "Path", {} },
@@ -325,6 +325,7 @@ pub const names = [_][]const u8{
     "Reduce",
     "Overlap",
     "Fold",
+    "Monadicfold",
     "Recurse",
     "Recurse1",
     "Fanout",

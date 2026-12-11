@@ -504,6 +504,13 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             retain_x = false;
             continue;
         }
+        if (instruction == .monadic_fold) {
+            const temporary = try hofs.monadicFold(memory, first_argument, second_argument, instruction.monadic_fold);
+            result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
+            first_function = false;
+            retain_x = false;
+            continue;
+        }
         if (instruction == .reduce or instruction == .fold or instruction == .stencil or instruction == .overlap) {
             const temporary = if (instruction == .reduce)
                 try hofs.reduce(memory, first_argument, null, instruction.reduce)
@@ -664,7 +671,7 @@ pub fn functionArity(instruction: @import("parser.zig").Instruction) ?usize {
         .tuples => 2,
         .scope => |scope| scope.arity,
         .repeat => |r| if (r.second != null or r.count == null) 2 else functionArity(r.first.*),
-        .split, .partition, .overlap, .table, .flip, .focus, .triadic_applied, .map_accum, .switch_fn, .scan, .fold => 2,
+        .split, .partition, .overlap, .table, .flip, .focus, .triadic_applied, .map_accum, .switch_fn, .scan, .fold, .monadic_fold => 2,
         .recurse, .find, .map_fold, .map_scan, .partials, .reduce, .unc, .unj, .uny, .join, .sort_with, .each, .flatmap, .fanout, .match => 1,
         .switch_list => |s| s.arity,
         .where => |s| s.arity,
