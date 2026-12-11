@@ -953,6 +953,9 @@ fn componentOperation(memory: *ReservedBumpAllocator, c: @FieldType(@import("par
                     if (hofs.booleanAbsorbed(hofs.booleanD(function), accumulator)) break;
                     const next: Value = .{ .data = x.data[start + j * cell_size ..][0..cell_size], .shape = cell_shape };
                     const result = try evaluateScope(memory, &.{function.*}, accumulator, next);
+                    if (result.tuple != null) return error.ShapeMismatch;
+                    if (!std.mem.eql(usize, result.shape, accumulator.shape))
+                        return shapeMismatch("accumulator changed shape in reduce", &.{ accumulator, result });
                     accumulator = try @import("memory.zig").ReturnImpl(memory, checkpoint, result);
                 }
                 if (accumulator.tuple != null) return error.ShapeMismatch;

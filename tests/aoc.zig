@@ -165,7 +165,7 @@ test "day 8" {
     try expected_result(input_env.@"0",
         \\ all_edges =\ length iota combinations,2
         \\ num_closest env=
-        \\ part1 =\ ints2d \ all_edges |s select Reduce.r3 distance rise take,num_closest |phi all_edges Flip select adjacency_matrix \ transpose,[1 0] |sig or \ shape eye |sig or \ Join Fix mul.mat.boolean deduplicate.vec sum sort take,-3 Reduce mul
+        \\ part1 =\ ints2d \ all_edges |s select Unc.r3 distance rise take,num_closest |phi all_edges Flip select adjacency_matrix \ transpose,[1 0] |sig or \ shape eye |sig or \ Join Fix mul.mat.boolean deduplicate.vec sum sort take,-3 Reduce mul
         \\ part2 =\ ints2d \ Join Table quadrance (Join Fix mul.mat.minmax deshape Reduce max |s indexin.mat) |s select first Unc mul
         \\ \ part1 ** part2
     , "[40 25272]", @src());

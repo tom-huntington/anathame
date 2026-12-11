@@ -704,6 +704,10 @@ fn seededFoldImpl(memory: *ReservedBumpAllocator, x: Value, seed: Value, functio
                 const next: Value = .{ .data = x.data[(i * width + j) * cell_size ..][0..cell_size], .shape = cell_shape };
                 const result = try evaluateScope(memory, &.{function.*}, accumulator, next);
                 if (final_only) {
+                    // The accumulator keeps its shape; only a mapped fold's first step may set it.
+                    if (result.tuple != null) return error.ExpectedArray;
+                    if (!(mapped and j == 0) and !std.mem.eql(usize, result.shape, accumulator.shape))
+                        return shapeMismatch("accumulator changed shape in " ++ @src().fn_name, &.{ accumulator, result });
                     accumulator = try @import("../memory.zig").ReturnImpl(memory, lane_checkpoint, result);
                 } else {
                     if (result.tuple != null) return error.ExpectedArray;
