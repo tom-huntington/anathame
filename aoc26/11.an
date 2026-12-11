@@ -8,15 +8,15 @@ eval = λ\ Match ⟦
 ⟧
 
 evalp2 = λ\ Match ⟦
-    "acc = acc + _ if acc < _"  ([d th] -> 𝕩 [th th+d] |> Piecewise ⟦ add,d Fanout ⟦ add,d id ⟧ id ⟧)
-    "acc = acc + _ if acc > _"  ([d th] -> 𝕩 [th th+d] |> Piecewise ⟦  id kite,[] add,d ⟧)
-    "acc = _ - acc if acc < _"  ([d th] -> 𝕩 [th d-th+0.5] |> sort |𝒹 Piecewise ⟦ kite,[] (Fanout ⟦ sub^d id ⟧ Unc min) Fanout ⟦ sub^d id ⟧ ⟧)
-    "acc = _ - acc if acc > _"  ([d th] -> 𝕩 [th d-th-0.5] |> sort |𝒹 Piecewise ⟦ kite,[] (Fanout ⟦ sub^d id ⟧ Unc min) Fanout ⟦ sub^d id ⟧ ⟧)
-    "acc = acc + _"             add,𝕩
+    "acc = acc + _ if acc < _"  ([d th] -> [𝕩 𝕩-d] [𝕩>th-1 𝕩-d<th] |> keep)
+    "acc = acc + _ if acc > _"  ([d th] -> [𝕩 𝕩-d] [𝕩<th+1 𝕩-d>th] |> keep)
+    "acc = _ - acc if acc < _"  ([k th] -> [𝕩 k-𝕩] [𝕩>th-1 k-𝕩<th] |> keep)
+    "acc = _ - acc if acc > _"  ([k th] -> [𝕩 k-𝕩] [𝕩<th+1 k-𝕩>th] |> keep)
+    "acc = acc + _"             sub^𝕩
     "acc = _ - acc"             sub,𝕩
 ⟧
 
-\ lines Monadicfold,[2026] Debug.y.str evalp2
+\ lines reverse Monadicfold,[2026] evalp2 length
 
 # std imports
 # lines = split,@\n
