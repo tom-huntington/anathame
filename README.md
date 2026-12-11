@@ -127,10 +127,10 @@ in the order of the windows, cells no window covers are 0, and leading axes are 
 `Overlap,[1] mul` on `[2_3 5_7]` is `[2 15 7]`, `Overlap,[3] mul` is `[2 3 0 5 7]`, and `Overlap,[1 1] add` on shape `{2,2,2,2}` of ones is `[1_2_1 2_4_2 1_2_1]`.
 Empty arrays for Monoids are supported. The binary monoids `and` `or` short circuit. 
 `Scan` and `Fold` return a binary function that takes a seed.
-`Monadicfold,seed f` is the list-monad fold, `(b -> a -> [b]) -> b -> [a] -> [b]`: it walks the items of a tuple or the rows of an array,
-keeping a list of states that starts as `[seed]`. Each step calls `f state item` on every state and concatenates the results,
-where a result of the seed's shape is one state and a result one rank higher is a list of states (empty to drop a branch).
-It returns the final states, shape `{n}` followed by the seed's shape: `[1 2] Monadicfold,0 join` is `[0 2 1 2]`.
+`Monadicfold,seeds f` is the list-monad fold, `(b -> a -> [b]) -> [b] -> [a] -> [b]`: it walks the items of a tuple or the rows of an array,
+keeping a list of states that starts as `seeds`, whose rows are the states (so a single scalar state is `[0]`, not `0`). Each step calls `f state item` on every state and concatenates the results,
+where a result of a state's shape is one state and a result one rank higher is a list of states (empty to drop a branch).
+It returns the final states, shape `{n}` followed by the state shape: `[1 2] Monadicfold,[0] join` is `[0 2 1 2]`, and `[1 2] Monadicfold,[0 5] join` is `[0 2 1 2 5 2 1 2]`.
 One cannot do without `Mapaccum`, signature `(a -> b -> (a,c)) -> a -> [b] -> [c]`.
 Building `a -> b -> (a,c)` tacitly is sometimes difficult so we have `~>` "coroutines"
 which can be inserted into a tacit expression computing `a -> b -> c` to yeild an intermediate result.

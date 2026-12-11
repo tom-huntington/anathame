@@ -65,7 +65,7 @@ pub const Instruction = union(enum) {
     diskcache: struct { function: *const Instruction, code: []const u8 },
     reduce: *const Instruction,
     fold: *const Instruction,
-    /// `Monadicfold,seed f`: a list-monad fold; `f state element` returns a list of next states.
+    /// `Monadicfold,seeds f`: a list-monad fold from a list of states; `f state element` returns a list of next states.
     monadic_fold: *const Instruction,
     map_accum: struct { map: *const Instruction, update: ?*const Instruction },
     /// `Paths [{neighbors goal}]`: Dijkstra from the argument to every node where `goal` is truthy, returning all shortest paths.

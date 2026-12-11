@@ -821,16 +821,21 @@ pub fn scan(memory: *ReservedBumpAllocator, x: Value, seed: ?Value, function: *c
 
 /// Left fold independently along each trailing-axis vector.
 /// `Monadicfold,seed f`: fold `f` over the items of a tuple or the rows of an array, keeping a list of
-/// states that starts as `[seed]`. Each step calls `f state item` for every state and concatenates the
-/// results: a result of the seed's shape is one state, one rank higher is a list of states (possibly empty).
-/// Returns the final states, shape `{n}` ++ the seed's shape.
-pub fn monadicFold(memory: *ReservedBumpAllocator, x: Value, seed: Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
+/// states that starts as `seeds` (rank at least 1; its rows are the states). Each step calls `f state item` for every state and concatenates the
+/// results: a result of a state's shape is one state, one rank higher is a list of states (possibly empty).
+/// Returns the final states, shape `{n}` ++ the state shape.
+pub fn monadicFold(memory: *ReservedBumpAllocator, x: Value, seeds: Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
     if (functionArity(function.*) != 2) return error.WrongNumberOfArguments;
-    if (seed.tuple != null) return error.ExpectedArray;
+    if (seeds.tuple != null) return error.ExpectedArray;
+    if (seeds.shape.len == 0) {
+        std.debug.print("Monadicfold: the seed must be a list of states, e.g. Monadicfold,[0] rather than Monadicfold,0\n", .{});
+        return error.ExpectedArray;
+    }
     const a = memory.allocator();
-    const state_shape = seed.shape;
-    const state_size = seed.data.len;
-    var states: Value = .{ .data = seed.data, .shape = try std.mem.concat(a, usize, &.{ &.{1}, state_shape }) };
+    const state_shape = seeds.shape[1..];
+    var state_size: usize = 1;
+    for (state_shape) |dimension| state_size *= dimension;
+    var states = seeds;
     const items: Value = if (x.tuple != null or x.shape.len > 0) x else .{ .data = x.data, .shape = try a.dupe(usize, &.{1}) };
     const count = if (items.tuple) |tuple| tuple.len else items.shape[0];
     for (0..count) |i| {
