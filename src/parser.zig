@@ -424,6 +424,22 @@ fn isOpen(token: []const u8) bool {
     return std.mem.eql(u8, token, "(") or std.mem.eql(u8, token, "{") or std.mem.eql(u8, token, "[") or std.mem.eql(u8, token, "⟦");
 }
 
+/// The end of the line from `lexer`'s offset, or of the enclosing bracket if that comes first.
+fn itemEnd(start: Lexer) !usize {
+    var lexer = start;
+    var depth: usize = 0;
+    while (true) {
+        const before = lexer.offset;
+        const token = (try lexer.next()) orelse return lexer.source.len;
+        if (depth == 0 and std.mem.indexOfScalar(u8, lexer.source[before .. lexer.offset - token.len], '\n') != null) return before;
+        if (isOpen(token)) depth += 1;
+        if (isClose(token)) {
+            if (depth == 0) return lexer.offset - token.len;
+            depth -= 1;
+        }
+    }
+}
+
 fn isClose(token: []const u8) bool {
     return std.mem.eql(u8, token, ")") or std.mem.eql(u8, token, "}") or std.mem.eql(u8, token, "]") or std.mem.eql(u8, token, "⟧");
 }
@@ -521,6 +537,11 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
             const end = if (is_implicit) close else if (monadic) ")" else "}";
             var local_names = try names.clone(a);
             defer local_names.deinit(a);
+            // In an argument list, an implicit lambda is one item: it ends at the end of its line,
+            // so the lambdas on the lines of `Match [{...}]` are siblings, not nested.
+            const full_source = lexer.source;
+            defer lexer.source = full_source;
+            if (argument_list and is_implicit) lexer.source = lexer.source[0..try itemEnd(lexer.*)];
             const parameters_start = lexer.offset;
             const parameters = if (placeholder_form) |form| try placeholderParameters(a, form, lexer.*, &local_names) else try lambdaParameters(a, lexer, &local_names);
             const parameters_end = lexer.offset;
