@@ -4,7 +4,7 @@ const Mode = @import("anathame").display.Mode;
 pub fn main(init: std.process.Init) !void {
     @import("anathame").console.init();
 
-    var memory = try @import("anathame").ReservedBumpAllocator.init(2 * 1024 * 1024 * 1024);
+    var memory = try @import("anathame").ReservedBumpAllocator.init(4 * 1024 * 1024 * 1024);
     defer memory.deinit();
     const a = memory.allocator();
     const raw_args = try init.minimal.args.toSlice(a);
