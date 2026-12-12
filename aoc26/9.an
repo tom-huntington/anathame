@@ -8,7 +8,10 @@ maske = \shape take,2 iota mod,2 pick^[[0_0 14_224] [131_56 0_0]] base,2
 
 shifts =\ {Eachr.vec rotate.fill,0},[-2_0 -1_1 0_2 1_1 2_0 1_-1 0_-2 -1_-1] transpose,[1 2 0]
 p1 =\ unsqueeze,-2 |φ maske power Reduce mul (radical |𝓈 div radical) Unc max
-stamp =\ base,2 sub^3 |σ Where.vec ⟦ {kite equals,0} kestrel {kestrel div,3}  ⟧ couple,0 deshape.mat adjoin^0 reshape.vec,[3 3] Overlap,[2 2] mul radical debug \ (shifts p1 |𝓈 max) |φ sign mul
+
+pretty = Stencil,[3_3 2_2] id
+complete = Repeat,∞ \ (shifts p1 |𝓈 max) |φ sign mul 
+stamp =\ base,2 sub^3 |σ Where.vec ⟦ {kite equals,0} kestrel {kestrel div,3}  ⟧ couple,0 deshape.mat adjoin^0 reshape.vec,[3 3] Overlap,[2 2] mul slice,[2_-2 2_-2] radical complete 
 
 \ lines pad,[1_1 1_1],@# debug.str \ off stamp
 
