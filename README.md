@@ -102,9 +102,9 @@ components, `makeindex` returns an array of the frame's shape, and each componen
 `(-∞, t0)`, `[t0, t1)`, …, `[t(n-1), ∞)`. It calls the monadic function of the interval its scalar first argument lies in on that argument:
 `Piecewise,[0 10] [{negate (mul,2) (add,100)}]` on `-5`, `3` and `10` is `5`, `6` and `110`. There must be one more function than thresholds.
 
-`Each f` with a dyadic `f` maps over the elements of `x`, passing the whole `y` to every call: `Each add` on `[1 2 3]` and `10` is `[11 12 13]`.
+`Each` takes a monadic function. For a dyadic `f`, `Eachl f` (`Lambda Table.comp.whole _f`) maps over the elements of `x`, passing the whole `y` to every call, and `Eachr f` (`Lambda Table.whole.comp _f`) maps over `y` with `x` whole: `Eachl add` on `[1 2 3]` and `10` is `[11 12 13]`, and `Eachr.vec rotate` on a grid and `[1_0 0_1]` gives the grid rotated each way.
 `Table f` applies a dyadic `f` to every pair of an element of `x` and an element of `y`; the result's shape is `x`'s frame, then `y`'s, then the shape of each call: `Table add` on `[1 2]` and `[10 20 30]` is `[11_21_31 12_22_32]`.
-`Table.cx.cy` splits `x` into components `cx` and `y` into components `cy` (`.r`, `.vec`, `.mat`, `.block`, `.cell`, or `.whole`, the argument unsplit); a missing component is `.r`. `Table.whole.vec rotate` on a grid and `[1_0 0_1]` gives the grid rotated each way, stacked along a new leading axis, and `Table.vec.vec equals.vec` compares every vector of `x` with every vector of `y`.
+`Table.cx.cy` splits `x` into components `cx` and `y` into components `cy` (`.r`, `.vec`, `.mat`, `.block`, `.cell`, or `.whole`, the argument unsplit); a missing component is `.r`, which on a tuple takes its items whole. `Table.whole.vec rotate` on a grid and `[1_0 0_1]` gives the grid rotated each way, stacked along a new leading axis, and `Table.vec.vec equals.vec` compares every vector of `x` with every vector of `y`.
 
 `Flatmap f` maps `f` over each element like `Each`, then concatenates the results along their leading axis,
 so ragged results are joined too: `Flatmap iota` on `[1 2 3]` is `[0 0 1 0 1 2]`.

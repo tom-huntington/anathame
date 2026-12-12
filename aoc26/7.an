@@ -9,7 +9,7 @@ combineindicators = Switch ⟦ (tally,-2 dec)
     mul.mat^[1 -1]
     mul.mat^[2 -1 -1]
 ⟧
-coefficientmatrix = Each \\ linekeys |δ Table.vec.vec equals.vec combineindicators
+coefficientmatrix =\\ Eachl \\ linekeys |δ Table.vec.vec equals.vec combineindicators
 constantvector = Match ⟦
     "* is at _,_" id
     "* is _,_ from *" id
@@ -19,4 +19,5 @@ constantvector = Match ⟦
 
 # std imports
 # dec = sub,1
+# Eachl = Λ Table.comp.whole 𝕗
 # lines = split,@\n

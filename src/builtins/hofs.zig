@@ -279,7 +279,7 @@ pub fn where(memory: *ReservedBumpAllocator, x: Value, y: Value, s: @FieldType(@
 /// `Switch.comp`: a monadic switch is called on each rank-`dimensions` component of `x`; a dyadic
 /// one on each pair of components of `x` and `y`, whose frames broadcast like numpy. The results are stacked.
 pub fn switchComponents(memory: *ReservedBumpAllocator, x: Value, y: Value, function: *const @import("../parser.zig").Instruction, dimensions: usize) anyerror!Value {
-    if (function.switch_list.arity == 1) return each(memory, x, null, function, null, dimensions);
+    if (function.switch_list.arity == 1) return each(memory, x, function, null, dimensions);
     if (x.tuple != null or y.tuple != null) return error.ExpectedArray;
     if (x.shape.len < dimensions or y.shape.len < dimensions) return error.InvalidAxis;
     const a = memory.allocator();
@@ -324,9 +324,9 @@ pub fn switchComponents(memory: *ReservedBumpAllocator, x: Value, y: Value, func
 /// Map tuple elements or trailing array components and stack the results;
 /// non-rectangular results are returned as a tuple, nested along the frame.
 /// With `y`, the function is dyadic and every call receives the whole `y` as its second argument.
-pub fn each(memory: *ReservedBumpAllocator, x: Value, y: ?Value, function: *const @import("../parser.zig").Instruction, fill: ?Value, dimensions: usize) anyerror!Value {
-    if (functionArity(function.*) != @as(usize, if (y == null) 1 else 2)) return error.WrongNumberOfArguments;
-    if (x.tuple != null) return eachItems(memory, x, y, function, fill);
+pub fn each(memory: *ReservedBumpAllocator, x: Value, function: *const @import("../parser.zig").Instruction, fill: ?Value, dimensions: usize) anyerror!Value {
+    if (functionArity(function.*) != 1) return error.WrongNumberOfArguments;
+    if (x.tuple != null) return eachItems(memory, x, function, fill);
 
     const a = memory.allocator();
     const split = x.shape.len - dimensions;
@@ -336,7 +336,7 @@ pub fn each(memory: *ReservedBumpAllocator, x: Value, y: ?Value, function: *cons
 
     // Flatten the frame so each component is a contiguous row.
     const shape = try std.mem.concat(a, usize, &.{ &.{count}, x.shape[split..] });
-    const stacked = try eachItems(memory, .{ .data = x.data, .shape = shape }, y, function, fill);
+    const stacked = try eachItems(memory, .{ .data = x.data, .shape = shape }, function, fill);
     if (stacked.tuple) |results| return nestTuple(a, results, frame);
     return .{ .data = stacked.data, .shape = try std.mem.concat(a, usize, &.{ frame, stacked.shape[1..] }) };
 }
@@ -377,7 +377,7 @@ pub fn flatmap(memory: *ReservedBumpAllocator, x: Value, function: *const @impor
         }
         return .{ .tuple = try cells.toOwnedSlice(a) };
     }
-    const mapped = try eachItems(memory, items, null, function, null);
+    const mapped = try eachItems(memory, items, function, null);
     const results = mapped.tuple orelse {
         // Stacked: merge the frame with the results' leading axis.
         if (mapped.shape.len <= 2) return .{ .data = mapped.data, .shape = try a.dupe(usize, &.{mapped.data.len}) };
@@ -398,7 +398,7 @@ pub fn flatmap(memory: *ReservedBumpAllocator, x: Value, function: *const @impor
     return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{length}, cell orelse &.{} }) };
 }
 
-fn eachItems(memory: *ReservedBumpAllocator, items: Value, y: ?Value, function: *const @import("../parser.zig").Instruction, fill: ?Value) anyerror!Value {
+fn eachItems(memory: *ReservedBumpAllocator, items: Value, function: *const @import("../parser.zig").Instruction, fill: ?Value) anyerror!Value {
     const a = memory.allocator();
     const count = if (items.tuple) |tuple| tuple.len else items.shape[0];
     // Probe an empty array frame with one zero-filled component to learn the result shape.
@@ -409,7 +409,7 @@ fn eachItems(memory: *ReservedBumpAllocator, items: Value, y: ?Value, function: 
         var shape: []usize = &.{};
         for (results, 0..) |*result, i| {
             const item = if (items.tuple) |tuple| tuple[i] else try rowArgument(a, items, i);
-            result.* = try evaluateScope(memory, &.{function.*}, item, y orelse item);
+            result.* = try evaluateScope(memory, &.{function.*}, item, item);
             if (result.tuple != null) return error.ExpectedArray;
             // Align trailing axes, promoting lower-rank results with leading ones.
             if (result.shape.len > shape.len) {
@@ -448,7 +448,7 @@ fn eachItems(memory: *ReservedBumpAllocator, items: Value, y: ?Value, function: 
     var data: std.ArrayList(f64) = .empty;
     for (results, 0..) |*result, i| {
         const item = if (items.tuple) |tuple| tuple[i] else try rowArgument(a, items, i);
-        result.* = try evaluateScope(memory, &.{function.*}, item, y orelse item);
+        result.* = try evaluateScope(memory, &.{function.*}, item, item);
         if (result.tuple != null or (i > 0 and !std.mem.eql(usize, results[0].shape, result.shape))) rectangular = false;
         if (rectangular and i < count) try data.appendSlice(a, result.data);
     }
@@ -500,12 +500,13 @@ pub const TableCells = union(enum) { rank: usize, leading: usize };
 const TableFrame = struct { cells: std.ArrayList(Value) = .empty, frame: std.ArrayList(usize) = .empty };
 
 /// Split `value` into the cells `Table` pairs up. A tuple is a leading axis of its items: plain
-/// `Table.block` takes the items whole, and a component splits each item, whose frames must agree.
+/// `Table` and `Table.block` take the items whole, and a component splits each item, whose frames must agree.
 fn tableCells(a: std.mem.Allocator, value: Value, cells: TableCells, out: *TableFrame) !void {
     if (cells == .leading and cells.leading == 0) return out.cells.append(a, value);
     if (value.tuple) |items| {
         try out.frame.append(a, items.len);
-        const leading_items = cells == .leading and cells.leading <= 1;
+        // A tuple's items are its elements, so scalar components take them whole, as `Each` does.
+        const leading_items = (cells == .leading and cells.leading <= 1) or (cells == .rank and cells.rank == 0);
         if (leading_items) return out.cells.appendSlice(a, items);
         const next: TableCells = if (cells == .leading) .{ .leading = cells.leading - 1 } else cells;
         var item_frame: ?[]const usize = null;
