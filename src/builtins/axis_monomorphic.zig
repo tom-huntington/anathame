@@ -318,8 +318,7 @@ fn leadingRows(a: std.mem.Allocator, x: Value) ![]const Value {
 /// characters as it can, but at least one unless only an empty match works. Each capture that parses
 /// as a literal (`3`, `¯2.5`, `[1 2]`) becomes that number or array, any other stays a string.
 /// A `*` is a hole whose text is matched but not captured, to skip a prefix or suffix:
-/// `"1 at B" |> antiformat,"_ at *"` is `1`. A `*` that begins or ends the format string is optional
-/// along with the text between it and the next hole, so `"1" |> antiformat,"_ at *"` is `1` too. A single capture is returned as is, like `format`
+/// `"1 at B" |> antiformat,"_ at *"` is `1`. A single capture is returned as is, like `format`
 /// fills a single hole with its whole argument. Several captures of one shape are stacked, `"1 to 3" |> antiformat,"_ to _"` is `[1 3]`; otherwise they form a tuple.
 pub fn antiformat(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
     return antiformatQuiet(a, x, pattern) catch |err| {
@@ -365,35 +364,11 @@ pub fn antiformatQuiet(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
         start = i + 1;
     };
     try parts.append(a, pattern.data[start..]);
-    const n = kept.items.len;
-    // A `*` that begins or ends the pattern is optional together with the text between it and the
-    // neighbouring hole, so `_\n*` also matches a string that ends right after the `_`. The plain match
-    // is tried first, then without the trailing `*`, then without the leading one, then without both.
-    const can_drop_last = n >= 2 and !kept.items[n - 1] and parts.items[n].len == 0;
-    const can_drop_first = n >= 2 and !kept.items[0] and parts.items[0].len == 0;
-    const all_bounds = try a.alloc([2]usize, n);
+    const all_bounds = try a.alloc([2]usize, kept.items.len);
     defer a.free(all_bounds);
-    var matched = false;
-    var drop: u2 = 0;
-    while (!matched) : (drop += 1) {
-        const drop_last = drop & 1 != 0;
-        const drop_first = drop & 2 != 0;
-        if ((drop_last and !can_drop_last) or (drop_first and !can_drop_first)) {
-            if (drop == 3) break;
-            continue;
-        }
-        if (drop_first and drop_last and n < 3) break;
-        const first: usize = if (drop_first) 1 else 0;
-        const last: usize = if (drop_last) n - 1 else n;
-        const trimmed = try a.dupe([]const f64, parts.items[first .. last + 1]);
-        defer a.free(trimmed);
-        if (drop_first) trimmed[0] = &.{};
-        if (drop_last) trimmed[trimmed.len - 1] = &.{};
-        matched = std.mem.startsWith(f64, x.data, trimmed[0]) and
-            matchHoles(x.data, trimmed[1..], trimmed[0].len, all_bounds[first..last]);
-        if (drop == 3) break;
-    }
-    if (!matched) return error.AntiformatMismatch;
+    if (!std.mem.startsWith(f64, x.data, parts.items[0]) or
+        !matchHoles(x.data, parts.items[1..], parts.items[0].len, all_bounds))
+        return error.AntiformatMismatch;
     const holes = std.mem.count(bool, kept.items, &.{true});
     const bounds = try a.alloc([2]usize, holes);
     defer a.free(bounds);
