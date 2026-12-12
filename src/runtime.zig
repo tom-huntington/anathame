@@ -525,7 +525,7 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             else if (instruction == .rows)
                 try hofs.rows(memory, first_argument, second_argument, instruction.rows)
             else if (instruction == .table)
-                try hofs.tableRows(memory, first_argument, second_argument, instruction.table)
+                try hofs.table(memory, first_argument, second_argument, instruction.table, .{ .rank = 0 }, .{ .rank = 0 })
             else if (instruction == .partials)
                 try hofs.scan(memory, first_argument, null, instruction.partials, false)
             else
@@ -925,7 +925,8 @@ fn componentOperation(memory: *ReservedBumpAllocator, c: @FieldType(@import("par
         return @import("builtins/pervasives.zig").equalsComponents(memory.allocator(), x, if (c.function.* == .partial) c.function.partial.argument else y, c.dimensions orelse return error.InvalidAxis);
     if (c.function.* == .table) {
         if (c.type_shape.len != 0) return error.InvalidComponent;
-        return hofs.table(memory, x, y, c.function.table, if (c.dimensions) |rank| .{ .rank = rank } else .{ .leading = c.leading_axes });
+        const y_side = c.y orelse @import("parser.zig").TableSide{};
+        return hofs.table(memory, x, y, c.function.table, if (c.dimensions) |rank| .{ .rank = rank } else .{ .leading = c.leading_axes }, if (y_side.dimensions) |rank| .{ .rank = rank } else .{ .leading = y_side.leading_axes });
     }
     if (x.tuple != null and ((c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "indexin")) or
         (c.function.* == .partial and std.mem.eql(u8, c.function.partial.name, "indexin"))))

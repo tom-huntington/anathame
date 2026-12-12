@@ -103,6 +103,8 @@ components, `makeindex` returns an array of the frame's shape, and each componen
 `Piecewise,[0 10] [{negate (mul,2) (add,100)}]` on `-5`, `3` and `10` is `5`, `6` and `110`. There must be one more function than thresholds.
 
 `Each f` with a dyadic `f` maps over the elements of `x`, passing the whole `y` to every call: `Each add` on `[1 2 3]` and `10` is `[11 12 13]`.
+`Table f` applies a dyadic `f` to every pair of an element of `x` and an element of `y`; the result's shape is `x`'s frame, then `y`'s, then the shape of each call: `Table add` on `[1 2]` and `[10 20 30]` is `[11_21_31 12_22_32]`.
+`Table.cx.cy` splits `x` into components `cx` and `y` into components `cy` (`.r`, `.vec`, `.mat`, `.block`, `.cell`, or `.whole`, the argument unsplit); a missing component is `.r`. `Table.whole.vec rotate` on a grid and `[1_0 0_1]` gives the grid rotated each way, stacked along a new leading axis, and `Table.vec.vec equals.vec` compares every vector of `x` with every vector of `y`.
 
 `Flatmap f` maps `f` over each element like `Each`, then concatenates the results along their leading axis,
 so ragged results are joined too: `Flatmap iota` on `[1 2 3]` is `[0 0 1 0 1 2]`.
@@ -176,8 +178,8 @@ A `_` after a name or number is a strand separator, so strand placeholders as `_
 `pad` extends the leading dimensions of an array to at least a shape with a scalar fill; its arguments are array, shape and fill, and the fill must be bound.
 `pad,[4],0` on `[1 2]` is `[1 2 0 0]`. A negative size pads on the left: `pad,[-4],0` gives `[0 0 1 2]`, and `pad,[3 -4],0` adds rows below and columns to the left of a matrix.
 A shape of rank 2 instead gives a `start end` pair for each leading axis, the number of cells to add before and after it, and a negative amount trims: `pad,[1_2],0` on `[1 2 3]` is `[0 1 2 3 0 0]`, `pad,[1_-1],0` is `[0 1 2]`, and `pad,[1_0 -1_1],9` adds a row of `9`s above a matrix, drops its first column and adds a column of `9`s at the end.
-`rotate` rotates each trailing vector left: `rotate,1` on `[1 2 3 4]` is `[2 3 4 1]` and `rotate,-1` is `[4 1 2 3]`. A vector of amounts rotates that many trailing axes, so `rotate,[1 2]` rotates a matrix's rows by 1 and its columns by 2. A matrix of amounts is a list of offsets: each row rotates `x` and the results stack along a new leading axis, so `rotate,[1_0 0_1]` gives a matrix shifted up and the same matrix shifted left.
-`rotate.vec`, `rotate.mat`, `rotate.block` and `rotate.cell` rotate the axis before their components (with a vector of amounts, the last rotates that axis and the others the axes before it): `rotate.vec,1` on `[1_2 3_4 5_6]` is `[3_4 5_6 1_2]`, and `rotate.vec,[1 2]` takes a matrix of amounts the same way.
+`rotate` rotates each trailing vector left: `rotate,1` on `[1 2 3 4]` is `[2 3 4 1]` and `rotate,-1` is `[4 1 2 3]`. A vector of amounts rotates that many trailing axes, so `rotate,[1 2]` rotates a matrix's rows by 1 and its columns by 2.
+`rotate.vec`, `rotate.mat`, `rotate.block` and `rotate.cell` rotate the axis before their components (with a vector of amounts, the last rotates that axis and the others the axes before it): `rotate.vec,1` on `[1_2 3_4 5_6]` is `[3_4 5_6 1_2]`. For several rotations of one array, use `Table.whole.vec rotate` (see `Table`).
 `rotate.fill` shifts in a scalar fill, its third argument, instead of wrapping: `rotate.fill,1,0` on `[1 2 3 4]` is `[2 3 4 0]`.
 `tile` repeats an array along its axes, its shape multiplied by the repeats: `tile,3` on `[1 2]` is `[1 2 1 2 1 2]`, and `tile,[2 3]` on a 2×2 matrix is 4×6. Fewer repeats than axes tile the trailing axes; more add leading axes.
 `difference` is set difference on scalars: the items of each trailing vector of its first argument that are nowhere in its second, in order and keeping duplicates. `difference,[1 3]` on `[5 1 2 3 1 4]` is `[5 2 4]`. Every trailing vector must keep the same number of items.

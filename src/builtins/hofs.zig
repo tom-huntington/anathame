@@ -493,19 +493,16 @@ pub fn rows(memory: *ReservedBumpAllocator, x: Value, y: Value, function: *const
     return .{ .data = try data.toOwnedSlice(a), .shape = try std.mem.concat(a, usize, &.{ &.{count}, output_shape.? }) };
 }
 
-/// Apply a dyadic function to every pair of leading-axis rows, as in Uiua.
-pub fn tableRows(memory: *ReservedBumpAllocator, x: Value, y: Value, function: *const @import("../parser.zig").Instruction) anyerror!Value {
-    return table(memory, x, y, function, .{ .leading = 1 });
-}
-
-/// How `Table` splits an argument: into rank-`rank` cells (`Table.vec`), or along its leading axes (`Table`, `Table.cell`).
+/// How `Table` splits an argument: into rank-`rank` cells (`Table`, `Table.vec`), or along its leading
+/// axes (`Table.block`, `Table.cell`, and `Table.whole`, which leaves it unsplit).
 pub const TableCells = union(enum) { rank: usize, leading: usize };
 
 const TableFrame = struct { cells: std.ArrayList(Value) = .empty, frame: std.ArrayList(usize) = .empty };
 
 /// Split `value` into the cells `Table` pairs up. A tuple is a leading axis of its items: plain
-/// `Table` takes the items whole, and a component splits each item, whose frames must agree.
+/// `Table.block` takes the items whole, and a component splits each item, whose frames must agree.
 fn tableCells(a: std.mem.Allocator, value: Value, cells: TableCells, out: *TableFrame) !void {
+    if (cells == .leading and cells.leading == 0) return out.cells.append(a, value);
     if (value.tuple) |items| {
         try out.frame.append(a, items.len);
         const leading_items = cells == .leading and cells.leading <= 1;
@@ -539,13 +536,13 @@ fn tableCells(a: std.mem.Allocator, value: Value, cells: TableCells, out: *Table
 
 /// Apply `function` to every pairing of a cell of `x` with a cell of `y`. The result's shape is
 /// x's frame, then y's frame, then the shape every call returns.
-pub fn table(memory: *ReservedBumpAllocator, x: Value, y: Value, function: *const @import("../parser.zig").Instruction, cells: TableCells) anyerror!Value {
+pub fn table(memory: *ReservedBumpAllocator, x: Value, y: Value, function: *const @import("../parser.zig").Instruction, x_cells: TableCells, y_cells: TableCells) anyerror!Value {
     if (functionArity(function.*) != 2) return error.WrongNumberOfArguments;
     const a = memory.allocator();
     var xs: TableFrame = .{};
     var ys: TableFrame = .{};
-    try tableCells(a, x, cells, &xs);
-    try tableCells(a, y, cells, &ys);
+    try tableCells(a, x, x_cells, &xs);
+    try tableCells(a, y, y_cells, &ys);
     const nx = xs.cells.items.len;
     const ny = ys.cells.items.len;
     var data: std.ArrayList(f64) = .empty;
@@ -562,8 +559,8 @@ pub fn table(memory: *ReservedBumpAllocator, x: Value, y: Value, function: *cons
     }
     // With no pairs, call once on fill cells to learn the result shape.
     if (output_shape == null) {
-        const first = if (nx > 0) xs.cells.items[0] else try emptyTableCell(a, x, cells);
-        const second = if (ny > 0) ys.cells.items[0] else try emptyTableCell(a, y, cells);
+        const first = if (nx > 0) xs.cells.items[0] else try emptyTableCell(a, x, x_cells);
+        const second = if (ny > 0) ys.cells.items[0] else try emptyTableCell(a, y, y_cells);
         const result = try evaluateScope(memory, &.{function.*}, first, second);
         if (result.tuple != null) return error.ExpectedArray;
         output_shape = try a.dupe(usize, result.shape);

@@ -84,7 +84,7 @@ test "day 5" {
     //_ = example;
     //const input = @embedFile("day5input.txt");
     try expected_result(example,
-        \\ part1 =\ split.first,"\n\n" Unc d2{(nats reshape,[inf 2] ) ints Table Flip in.closed} \ transpose,[1 0] Reduce or sum
+        \\ part1 =\ split.first,"\n\n" Unc d2{(nats reshape,[inf 2] ) ints Table.vec Flip in.closed} \ transpose,[1 0] Reduce or sum
         \\ part2 =\ split.first,"\n\n" first nats reshape,[inf 2] sort.vec MapAccum,0 {m, [a b] -> a m |> max rsub,b+1 max,0  } {m, [a b] -> b m |> add,1 |delta max } sum
         \\ \ part1 ** part2
     , "[3 14]", @src());
@@ -166,7 +166,7 @@ test "day 8" {
         \\ all_edges =\ length iota combinations,2
         \\ num_closest env=
         \\ part1 =\ ints2d \ all_edges |s select Unc.r3 distance rise take,num_closest |phi all_edges Flip select adjacency_matrix \ transpose,[1 0] |sig or \ shape eye |sig or \ Join Fix mul.mat.boolean deduplicate.vec sum sort take,-3 Reduce mul
-        \\ part2 =\ ints2d \ Join Table quadrance (Join Fix mul.mat.minmax deshape Reduce max |s indexin.mat) |s select first Unc mul
+        \\ part2 =\ ints2d \ Join Table.vec.vec quadrance (Join Fix mul.mat.minmax deshape Reduce max |s indexin.mat) |s select first Unc mul
         \\ \ part1 ** part2
     , "[40 25272]", @src());
 }

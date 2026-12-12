@@ -2,8 +2,13 @@ const std = @import("std");
 const Lexer = @import("lexer.zig").Lexer;
 const Value = @import("runtime.zig").Value;
 const Format = @import("logging.zig").Format;
+/// How `Table` splits one argument: into components of rank `dimensions`, or, when that is null,
+/// along `leading_axes` leading axes (`.block` 1, `.cell` 2, `.whole` 0: the argument unsplit).
+pub const TableSide = struct { dimensions: ?usize = 0, leading_axes: usize = 1 };
+
 pub const Instruction = union(enum) {
-    component: struct { function: *const Instruction, dimensions: ?usize, leading_axes: usize = 1, type_shape: []const usize = &.{} },
+    /// `y` is the second argument's component, set only for `Table`, which splits each side by its own.
+    component: struct { function: *const Instruction, dimensions: ?usize, leading_axes: usize = 1, type_shape: []const usize = &.{}, y: ?TableSide = null },
     literal: Value,
     variable: []const u8,
     aggregate: struct { items: []const Instruction, tuple: bool = false },
@@ -716,7 +721,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 if (selected_component) |c| {
                     const selected = try a.create(Instruction);
                     selected.* = previous.*;
-                    previous.* = .{ .component = .{ .function = selected, .dimensions = c.dimensions, .leading_axes = c.leading_axes, .type_shape = c.type_shape } };
+                    previous.* = .{ .component = .{ .function = selected, .dimensions = c.dimensions, .leading_axes = c.leading_axes, .type_shape = c.type_shape, .y = c.y } };
                 }
                 continue;
             }
@@ -738,7 +743,7 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
                 for (choices.items) |*choice| {
                     const selected = try a.create(Instruction);
                     selected.* = choice.*;
-                    choice.* = .{ .component = .{ .function = selected, .dimensions = c.dimensions, .leading_axes = c.leading_axes, .type_shape = c.type_shape } };
+                    choice.* = .{ .component = .{ .function = selected, .dimensions = c.dimensions, .leading_axes = c.leading_axes, .type_shape = c.type_shape, .y = c.y } };
                 }
             }
             previous.* = if (choices.items.len == 1) choices.items[0] else .{ .choices = try choices.toOwnedSlice(a) };
@@ -819,7 +824,21 @@ fn sequence(a: std.mem.Allocator, lexer: *Lexer, close: ?[]const u8, implicit: b
         }
         if (std.mem.indexOfScalar(u8, token, '.')) |dot| {
             const name = token[0..dot];
-            if (std.mem.eql(u8, name, "keep") or std.mem.eql(u8, name, "inv") or std.mem.eql(u8, name, "equals") or std.mem.eql(u8, name, "join") or std.mem.eql(u8, name, "adjoin") or std.mem.eql(u8, name, "reshape") or std.mem.eql(u8, name, "take") or std.mem.eql(u8, name, "drop") or std.mem.eql(u8, name, "couple") or std.mem.eql(u8, name, "select") or std.mem.eql(u8, name, "indexin") or std.mem.eql(u8, name, "memberof") or std.mem.eql(u8, name, "sort") or std.mem.eql(u8, name, "reverse") or (std.mem.eql(u8, name, "rotate") and !std.mem.eql(u8, token, "rotate.fill")) or std.mem.eql(u8, name, "deduplicate") or std.mem.eql(u8, name, "all_equal") or std.mem.eql(u8, name, "unkeep") or std.mem.eql(u8, name, "uncons") or (std.mem.eql(u8, name, "Unc") or std.mem.eql(u8, name, "Unj") or std.mem.eql(u8, name, "Uny")) or (std.mem.eql(u8, name, "Each") and !std.mem.eql(u8, token, "Each.fill")) or std.mem.eql(u8, name, "Reduce") or std.mem.eql(u8, name, "Accumulate") or std.mem.eql(u8, name, "Transform") or std.mem.eql(u8, name, "Scan") or std.mem.eql(u8, name, "Partials") or std.mem.eql(u8, name, "Find") or std.mem.eql(u8, name, "MapScan") or std.mem.eql(u8, name, "MapFold") or std.mem.eql(u8, name, "Tuples") or std.mem.eql(u8, name, "TuplesWith") or std.mem.eql(u8, name, "Table") or std.mem.eql(u8, name, "Switch") or std.mem.eql(u8, name, "Where")) {
+            if (std.mem.eql(u8, name, "Table")) {
+                // `Table.x.y` gives each argument its own component; a missing one is scalars.
+                var sides: [2]TableSide = .{ .{}, .{} };
+                var count: usize = 0;
+                var parts = std.mem.splitScalar(u8, token[dot + 1 ..], '.');
+                while (parts.next()) |part| : (count += 1) {
+                    if (count == 2) return error.InvalidComponent;
+                    sides[count] = if (std.mem.eql(u8, part, "r")) .{ .dimensions = 0 } else if (std.mem.eql(u8, part, "vec")) .{ .dimensions = 1 } else if (std.mem.eql(u8, part, "mat")) .{ .dimensions = 2 } else if (std.mem.eql(u8, part, "block")) .{ .dimensions = null, .leading_axes = 1 } else if (std.mem.eql(u8, part, "cell")) .{ .dimensions = null, .leading_axes = 2 } else if (std.mem.eql(u8, part, "whole")) .{ .dimensions = null, .leading_axes = 0 } else return error.InvalidComponent;
+                }
+                const function = try a.create(Instruction);
+                function.* = .{ .primitive = name };
+                try result.append(a, .{ .component = .{ .function = function, .dimensions = sides[0].dimensions, .leading_axes = sides[0].leading_axes, .y = sides[1] } });
+                continue;
+            }
+            if (std.mem.eql(u8, name, "keep") or std.mem.eql(u8, name, "inv") or std.mem.eql(u8, name, "equals") or std.mem.eql(u8, name, "join") or std.mem.eql(u8, name, "adjoin") or std.mem.eql(u8, name, "reshape") or std.mem.eql(u8, name, "take") or std.mem.eql(u8, name, "drop") or std.mem.eql(u8, name, "couple") or std.mem.eql(u8, name, "select") or std.mem.eql(u8, name, "indexin") or std.mem.eql(u8, name, "memberof") or std.mem.eql(u8, name, "sort") or std.mem.eql(u8, name, "reverse") or (std.mem.eql(u8, name, "rotate") and !std.mem.eql(u8, token, "rotate.fill")) or std.mem.eql(u8, name, "deduplicate") or std.mem.eql(u8, name, "all_equal") or std.mem.eql(u8, name, "unkeep") or std.mem.eql(u8, name, "uncons") or (std.mem.eql(u8, name, "Unc") or std.mem.eql(u8, name, "Unj") or std.mem.eql(u8, name, "Uny")) or (std.mem.eql(u8, name, "Each") and !std.mem.eql(u8, token, "Each.fill")) or std.mem.eql(u8, name, "Reduce") or std.mem.eql(u8, name, "Accumulate") or std.mem.eql(u8, name, "Transform") or std.mem.eql(u8, name, "Scan") or std.mem.eql(u8, name, "Partials") or std.mem.eql(u8, name, "Find") or std.mem.eql(u8, name, "MapScan") or std.mem.eql(u8, name, "MapFold") or std.mem.eql(u8, name, "Tuples") or std.mem.eql(u8, name, "TuplesWith") or std.mem.eql(u8, name, "Switch") or std.mem.eql(u8, name, "Where")) {
                 var parts = std.mem.splitScalar(u8, token[dot + 1 ..], '.');
                 var type_dimension: usize = 0;
                 var type_shape: []const usize = &.{};
@@ -1655,7 +1674,7 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
             if (component) |c| {
                 const selected = try a.create(Instruction);
                 selected.* = bound;
-                bound = .{ .component = .{ .function = selected, .dimensions = c.dimensions, .leading_axes = c.leading_axes, .type_shape = c.type_shape } };
+                bound = .{ .component = .{ .function = selected, .dimensions = c.dimensions, .leading_axes = c.leading_axes, .type_shape = c.type_shape, .y = c.y } };
                 component = null;
             }
             if (instruction == .partial) {
@@ -1673,7 +1692,7 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
             const bound = &result.items[result.items.len - 1];
             const function = try a.create(Instruction);
             function.* = bound.*;
-            bound.* = .{ .component = .{ .function = function, .dimensions = c.dimensions, .leading_axes = c.leading_axes, .type_shape = c.type_shape } };
+            bound.* = .{ .component = .{ .function = function, .dimensions = c.dimensions, .leading_axes = c.leading_axes, .type_shape = c.type_shape, .y = c.y } };
         }
         if (dynamic) |application| {
             const bound = &result.items[result.items.len - 1];
@@ -1689,7 +1708,7 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
             if (bound_component) |c| {
                 const selected = try a.create(Instruction);
                 selected.* = function.*;
-                function.* = .{ .component = .{ .function = selected, .dimensions = c.dimensions, .leading_axes = c.leading_axes, .type_shape = c.type_shape } };
+                function.* = .{ .component = .{ .function = selected, .dimensions = c.dimensions, .leading_axes = c.leading_axes, .type_shape = c.type_shape, .y = c.y } };
             }
             if (dynamic_first) {
                 const unflipped = try a.create(Instruction);
