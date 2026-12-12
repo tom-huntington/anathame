@@ -70,24 +70,27 @@ pub fn round(a: std.mem.Allocator, x: Value, _: Value) !Value {
 }
 
 /// Radical (square-free kernel) of each element: the product of its distinct prime factors.
-/// `[72 1000 30 1 0] |> radical` is `[6 10 30 1 0]`. Elements must be non-negative integers; 0 stays 0.
+/// `[72 1000 30 1 0] |> radical` is `[6 10 30 1 0]`. Elements must be non-negative integers; 0, NaN and
+/// infinities give 0. Only prime divisors up to 97 are tried, so an element whose cofactor is not
+/// then known to be prime (at least 101², 10201) is an error.
 pub fn radical(a: std.mem.Allocator, x: Value, _: Value) !Value {
     if (x.tuple != null) return error.InvalidInput;
     const data = try a.alloc(f64, x.data.len);
     for (x.data, data) |item, *output| {
-        if (!(item >= 0) or item != @floor(item) or item > 9007199254740992) return error.InvalidInput;
-        if (item == 0) {
+        if (!std.math.isFinite(item) or item == 0) {
             output.* = 0;
             continue;
         }
+        if (!(item > 0) or item != @floor(item) or item > 9007199254740992) return error.InvalidInput;
         var n: u64 = @intFromFloat(item);
         var result: u64 = 1;
         var p: u64 = 2;
-        while (p * p <= n) : (p += if (p == 2) 1 else 2) {
+        while (p <= 97 and p * p <= n) : (p += if (p == 2) 1 else 2) {
             if (n % p != 0) continue;
             result *= p;
             while (n % p == 0) n /= p;
         }
+        if (n >= 101 * 101) return error.InvalidInput;
         output.* = @floatFromInt(result * n);
     }
     return .{ .data = data, .shape = try a.dupe(usize, x.shape) };
