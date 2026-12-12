@@ -1,53 +1,16 @@
-maske = mul,[0_1_0 1_0_1 0_1_0]
-
-
-stamp =\ base,2 pad,[4],0 Each mul,[0 1 0] Overlap,[2] add reshape,[3 3]
 
 off =\ indexin^"...F.7|..-L.J..#"
 on =\ off \ sub^15 |φ sign mul
 
 
-update =\ Each.mat Switch ⟦ (total equals,2) and,0 (not maske) ⟧ reverse.block
-combine =\ 𝓈(update or) Overlap,[2 2] or window,[3_3 2_2]
+maske = \shape take,2 iota mod,2 pick^[[14_224 0_0] [0_0 131_56]] base,2
 
-basee = Each pick^[0 0 0 13 0 11 3 0 0 2 7 0 5 0 0 0]
-multiplier =\ shape iota Unc {λ λ 1 + 𝕩 + 1000*𝕪}
-unstamp =\ deshape.mat drop,1 stride,2 antibase,2
-score =\ unstamp basee \ multiplier |𝓈 mul
 
-#\ lines pad,[1_1 1_1],@# debug.str \ on |φ off couple.mat Each stamp Repeat,∞ combine first.block pad,[-1_-1 -1_-1],@ score total
+shifts =\ {Eachr.vec rotate.fill,0},[-2_0 -1_1 0_2 1_1 2_0 1_-1 0_-2 -1_-1] transpose,[1 2 0]
+stamp =\ base,2 sub^3 |σ Where.vec ⟦ {kite equals,0} kestrel {kestrel div,3}  ⟧ couple,0 deshape.mat adjoin^0 reshape.vec,[3 3] Overlap,[2 2] mul radical shifts \ unsqueeze,-2 |φ maske power Reduce mul
 
-colorcells =\ shape \ Unc mul iota inc |σ reshape
-colmask =\ shape iota last mod,2
-rowmask =\ shape iota first mod,2
-shifts =\ Fanout ⟦ id rotate.fill,[1 1],0 rotate.fill,[-1 -1],0 rotate.fill,[1 -1],0 rotate.fill,[-1 1],0 φ(rotate.fill,[0 2],0 rowmask mul) φ(rotate.fill,[0 -2],0 rowmask mul) φ(rotate.fill,[2 0],0 colmask mul) φ(rotate.fill,[-2 0],0 colmask mul) ⟧ transpose,[1 2 0]
-
-shifts2 =\ Fanout ⟦ 
-    ⟦ rotate.fill,[-2 0],0  rotate.fill,[-1 -1],0 rotate.fill,[0 -2],0 ⟧
-    ⟦ rotate.fill,[-1 1],0  (shape reshape^0) rotate.fill,[1 -1],0 ⟧
-    ⟦ rotate.fill,[0 2],0  rotate.fill,[1 1],0 rotate.fill,[2 0],0 ⟧
-⟧
-
-Halves =Λ\ (shape 𝕗,1 |𝓈 mul) |φ (shape 𝕗,-1 not |𝓈 mul) couple
-antitriu =\λ triu,𝕪 ApplyUnder reverse transpose,[1 0]
-cancomplete =\ transpose,[2 3 0 1] Unc.mat symmetric_difference length greater,1
-
-new_on_edges = Where ⟦ (shape iota mod,2 pick^[2_1 0_2])
-    (Halves triu cancomplete)
-    (Halves antitriu cancomplete)
-    (shape reshape^0)
-⟧
-
-colorpaths =\ colorcells |𝓈 mul |σ Repeat,2 \\ shifts Reduce max |δ mul
-coloredends =\ shifts Each.vec Unc {equals sum equals,1 |𝓃 mul }
-
-\ lines pad,[1_1 1_1],@# debug.str \ on |φ off couple.mat Each stamp first.block Overlap,[2 2] or colorpaths coloredends shifts2 new_on_edges
+\ lines pad,[1_1 1_1],@# debug.str \ off stamp
 
 # std imports
-# total = \ deshape sum
-# window = \λ Stencil,𝕪 id
-# inc = add,1
-# triu = \λ iota Unc {sub,𝕪 |𝒹 less_eq}
-# symmetric_difference = \\ difference |φ₁ Flip difference join
-# sum = Accumulate.comp,0 add
+# Eachr = Λ Table.whole.comp 𝕗₂
 # lines = split,@\n
