@@ -11,12 +11,13 @@ pub fn printArguments(a: std.mem.Allocator, x: Value, y: ?Value, mode: Mode, pre
         .numbers => .numbers,
         .strings => .strings,
         .complex => .complex,
+        .vec => .vec,
     };
     return printFormatted(a, x, y, format, format, prefix);
 }
 
 /// How `Debug` shows a value: as `Mode` does, or only its shape.
-pub const Format = enum { numbers, strings, complex, shape };
+pub const Format = enum { numbers, strings, complex, vec, shape };
 
 /// Print x, and y when given, each in its own format.
 pub fn printFormatted(a: std.mem.Allocator, x: Value, y: ?Value, x_format: Format, y_format: Format, prefix: ?[]const u8) !void {
@@ -56,6 +57,7 @@ fn writeValue(a: std.mem.Allocator, writer: *std.Io.Writer, value: Value, format
         .numbers => @import("runtime.zig").writeValueAlloc(a, writer, value),
         .strings => @import("display.zig").writeMode(a, writer, value, .strings),
         .complex => @import("display.zig").writeMode(a, writer, value, .complex),
+        .vec => @import("display.zig").writeMode(a, writer, value, .vec),
         .shape => writeShape(writer, value),
     };
 }

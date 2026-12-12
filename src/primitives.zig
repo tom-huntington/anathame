@@ -53,7 +53,7 @@ fn debugTargets(part: []const u8) ?DebugTargets {
     return targets;
 }
 
-/// `Debug` followed by suffixes: `.str`, `.complex` or `.shape` set every format,
+/// `Debug` followed by suffixes: `.str`, `.complex`, `.vec` or `.shape` set every format,
 /// `.x.str`, `.y.complex`, `.o.shape`, `.xy.str`, `.yo.shape`, ... set the format of
 /// the named ones of x, y and the result.
 /// The suffixes apply left to right, e.g. `Debug.str.o.shape`. `Debugshape` is `Debug.shape`.
@@ -66,7 +66,7 @@ pub fn debugFormats(name: []const u8) ?DebugFormats {
     while (parts.next()) |part| {
         const targets = debugTargets(part);
         const format_name = if (targets != null) parts.next() orelse return null else part;
-        const format: Format = if (std.mem.eql(u8, format_name, "str")) .strings else if (std.mem.eql(u8, format_name, "complex")) .complex else if (std.mem.eql(u8, format_name, "shape")) .shape else return null;
+        const format: Format = if (std.mem.eql(u8, format_name, "str")) .strings else if (std.mem.eql(u8, format_name, "complex")) .complex else if (std.mem.eql(u8, format_name, "vec")) .vec else if (std.mem.eql(u8, format_name, "shape")) .shape else return null;
         const t = targets orelse DebugTargets{ .x = true, .y = true, .o = true };
         if (t.x) formats.x = format;
         if (t.y) formats.y = format;
@@ -94,7 +94,7 @@ pub fn arity(name: []const u8) ?usize {
     if (std.mem.eql(u8, name, "rise") or std.mem.eql(u8, name, "fall")) return 1;
     if (std.mem.eql(u8, name, "squeeze") or std.mem.eql(u8, name, "canonicalize.intervals")) return 1;
     if (std.mem.eql(u8, name, "strip")) return 1;
-    if (std.mem.eql(u8, name, "debug") or std.mem.eql(u8, name, "debugshape") or std.mem.eql(u8, name, "debug.shape") or std.mem.eql(u8, name, "debug.str") or std.mem.eql(u8, name, "debug.complex")) return 1;
+    if (std.mem.eql(u8, name, "debug") or std.mem.eql(u8, name, "debugshape") or std.mem.eql(u8, name, "debug.shape") or std.mem.eql(u8, name, "debug.str") or std.mem.eql(u8, name, "debug.complex") or std.mem.eql(u8, name, "debug.vec")) return 1;
     if (std.mem.eql(u8, name, "not") or std.mem.eql(u8, name, "negate") or std.mem.eql(u8, name, "sign") or std.mem.eql(u8, name, "inv") or std.mem.eql(u8, name, "round") or std.mem.eql(u8, name, "ceil") or std.mem.eql(u8, name, "radical")) return 1;
     if (std.mem.eql(u8, name, "sort") or std.mem.eql(u8, name, "lexisort")) return 1;
     if (std.mem.eql(u8, name, "first") or std.mem.eql(u8, name, "second")) return 1;

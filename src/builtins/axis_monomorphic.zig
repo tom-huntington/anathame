@@ -418,6 +418,12 @@ pub fn @"debug.complex"(a: std.mem.Allocator, x: Value, _: Value) !Value {
     return x;
 }
 
+/// Print each trailing vector as a strand `1_2_3` and return the original value.
+pub fn @"debug.vec"(a: std.mem.Allocator, x: Value, _: Value) !Value {
+    try @import("../logging.zig").printArguments(a, x, null, .vec, null);
+    return x;
+}
+
 /// Print the second argument as a Unicode string and return the first unchanged.
 pub fn print(a: std.mem.Allocator, x: Value, message: Value) !Value {
     try @import("../logging.zig").printArguments(a, message, null, .strings, null);

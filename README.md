@@ -204,6 +204,7 @@ Strings are f64 code points. `debug.str`, `Debug.str` will print them as strings
 `.x`, `.y` and `.o` pick one of them: `Debug.x.str f` prints only the first argument as a string, `Debug.y.complex f` the second as complex numbers, `Debug.o.shape f` only the result's shape. `.xy`, `.xo` and `.yo` pick two of them: `Debug.xy.shape f` prints the shapes of both arguments. Suffixes apply left to right, so `Debug.str.o.shape f` prints the arguments as strings and the shape of the result.
 `# Display.string` on a line of its own prints the program's results as strings, as `debug.str` does.
 Complex numbers are `re im` pairs along a trailing axis of length 2. `debug.complex` and `Debug.complex f` print them as Uiua does (`[1+2i 3-i ¯2.5i 4]`, with a `ℂ` marker when every element looks real: `[ℂ 1 2]`), and `# Display.complex` prints the program's results that way.
+`debug.vec`, `Debug.vec f` and `# Display.vec` print each trailing vector as a strand: shape `{2,3}` prints as `[1_2_3 4_5_6]`.
 `print` is dyadic: it prints its second argument as a string and returns its first, so `print,"msg"` logs `msg` and passes its argument through.
 `Print,"msg" f` prints `msg` each time it is called, then calls `f`.
 `Assert f` is the identity, but first calls `f` on its argument and fails, printing the argument and the condition, unless every element of the result is non-zero: `Assert (length less,3) sum`.

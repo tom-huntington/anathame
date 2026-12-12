@@ -29,8 +29,9 @@ const Row = std.ArrayList([]const u8);
 const Grid = std.ArrayList(Row);
 
 /// How the numbers of an array are shown: as numbers, as Unicode code points,
-/// or as complex numbers, each the `re im` pair along the trailing axis.
-pub const Mode = enum { numbers, strings, complex };
+/// as complex numbers, each the `re im` pair along the trailing axis, or as
+/// vectors, each trailing vector written as a strand `1_2_3`.
+pub const Mode = enum { numbers, strings, complex, vec };
 
 pub fn write(a: std.mem.Allocator, w: *std.Io.Writer, value: Value) (std.mem.Allocator.Error || std.Io.Writer.Error)!void {
     return writeMode(a, w, value, .numbers) catch |err| switch (err) {
@@ -59,9 +60,10 @@ pub fn writeMode(a: std.mem.Allocator, w: *std.Io.Writer, value: Value, mode: Mo
         }
         return w.writeAll(" )");
     }
-    // A complex array's trailing axis holds the parts of each element.
+    // A complex or vector array's trailing axis holds the parts of each element.
     if (mode == .complex and (value.shape.len == 0 or value.shape[value.shape.len - 1] != 2)) return error.InvalidInput;
-    const shape = if (mode == .complex) value.shape[0 .. value.shape.len - 1] else value.shape;
+    if (mode == .vec and (value.shape.len == 0 or value.shape[value.shape.len - 1] == 0)) return writeMode(a, w, value, .numbers);
+    const shape = if (mode == .complex or mode == .vec) value.shape[0 .. value.shape.len - 1] else value.shape;
     if (shape.len == 0) switch (mode) {
         .numbers => return w.writeAll(try number(a, value.data[0])),
         .strings => {
@@ -73,11 +75,13 @@ pub fn writeMode(a: std.mem.Allocator, w: *std.Io.Writer, value: Value, mode: Mo
             try w.writeAll(text);
             return if (!marked(text)) w.writeAll("ℂ");
         },
+        .vec => return w.writeAll(try strand(a, value.data)),
     };
     if (shape.len == 1 and value.data.len == 0) return w.writeAll(switch (mode) {
         .numbers => "[]",
         .strings => "\"\"",
         .complex => "[ℂ]",
+        .vec => "[]",
     });
     var grid: Grid = .empty;
     try cells(a, shape, value.data, &grid, mode);
@@ -149,6 +153,16 @@ fn marked(text: []const u8) bool {
     return std.mem.indexOfScalar(u8, text, 'i') != null or std.mem.indexOf(u8, text, "ℂ") != null;
 }
 
+/// Formats a vector as a strand: `1_2_3`.
+fn strand(a: std.mem.Allocator, data: []const f64) ![]const u8 {
+    var text: std.Io.Writer.Allocating = .init(a);
+    for (data, 0..) |n, i| {
+        if (i > 0) try text.writer.writeByte('_');
+        try text.writer.writeAll(try number(a, n));
+    }
+    return text.written();
+}
+
 /// Formats `re + im i` as ../uiua/src/grid_fmt/scalar.rs does: `3`, `2i`, `¯i`, `1+2i`, `1-i`.
 fn complexNumber(a: std.mem.Allocator, re: f64, im: f64) ![]const u8 {
     if (@abs(im) == 0) return number(a, re);
@@ -172,6 +186,7 @@ fn cells(a: std.mem.Allocator, shape: []const usize, data: []const f64, grid: *G
             .numbers => " ℝ",
             .strings => " @",
             .complex => " ℂ",
+            .vec => " ℝ",
         });
         var row: Row = .empty;
         try row.append(a, text.written());
@@ -189,8 +204,13 @@ fn cells(a: std.mem.Allocator, shape: []const usize, data: []const f64, grid: *G
             try grid.append(a, row);
             return;
         }
+        const size = data.len / shape[0];
         for (0..shape[0]) |i| {
-            const text = if (mode == .complex) try complexNumber(a, data[2 * i], data[2 * i + 1]) else try number(a, data[i]);
+            const text = switch (mode) {
+                .complex => try complexNumber(a, data[2 * i], data[2 * i + 1]),
+                .vec => try strand(a, data[i * size ..][0..size]),
+                else => try number(a, data[i]),
+            };
             try row.append(a, if (i == 0) text else try std.fmt.allocPrint(a, " {s}", .{text}));
         }
         try grid.append(a, row);

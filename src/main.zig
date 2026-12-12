@@ -63,7 +63,7 @@ pub fn main(init: std.process.Init) !void {
 
 /// How to print the results: a `# Display.string` comment line prints them as
 /// strings, as `debug.str` does, and `# Display.complex` as complex numbers,
-/// as `debug.complex` does.
+/// as `debug.complex` does, and `# Display.vec` as strands, as `debug.vec` does.
 fn displayMode(code: []const u8) Mode {
     var lines = std.mem.splitScalar(u8, code, '\n');
     while (lines.next()) |line| {
@@ -72,6 +72,7 @@ fn displayMode(code: []const u8) Mode {
         const comment = std.mem.trim(u8, trimmed[1..], " \t");
         if (std.mem.eql(u8, comment, "Display.string") or std.mem.eql(u8, comment, "Display.string!")) return .strings;
         if (std.mem.eql(u8, comment, "Display.complex") or std.mem.eql(u8, comment, "Display.complex!")) return .complex;
+        if (std.mem.eql(u8, comment, "Display.vec") or std.mem.eql(u8, comment, "Display.vec!")) return .vec;
     }
     return .numbers;
 }
