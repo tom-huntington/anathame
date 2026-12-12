@@ -395,7 +395,7 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             continue;
         }
         if (instruction == .where) {
-            const temporary = try hofs.where(memory, first_argument, second_argument, instruction.where);
+            const temporary = try hofs.where(memory, first_argument, second_argument, instruction.where, null);
             result = try @import("memory.zig").ReturnImpl(memory, checkpoint, temporary);
             first_function = false;
             retain_x = false;
@@ -918,6 +918,10 @@ fn componentOperation(memory: *ReservedBumpAllocator, c: @FieldType(@import("par
     if (x.tuple != null and ((c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "indexin")) or
         (c.function.* == .partial and std.mem.eql(u8, c.function.partial.name, "indexin"))))
         return @import("builtins/axis_polymorphic.zig").indexinComponents(memory.allocator(), x, if (c.function.* == .partial) c.function.partial.argument else y, 1);
+    if (c.function.* == .where) {
+        if (c.type_shape.len != 0) return error.InvalidComponent;
+        return hofs.where(memory, x, y, c.function.where, if (c.dimensions) |rank| .{ .rank = rank } else .{ .leading = c.leading_axes });
+    }
     if (c.function.* == .switch_list) {
         if (c.type_shape.len != 0) return error.InvalidComponent;
         return hofs.switchComponents(memory, x, y, c.function, selected_dimensions orelse return error.InvalidComponent);

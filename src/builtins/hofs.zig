@@ -244,26 +244,36 @@ pub fn piecewise(memory: *ReservedBumpAllocator, x: Value, y: Value, functions: 
 
 /// Call the index function and every branch with the same arguments. The results must share a shape;
 /// each element of the result is taken from the branch the index names at that position.
-pub fn where(memory: *ReservedBumpAllocator, x: Value, y: Value, s: @FieldType(@import("../parser.zig").Instruction, "where")) anyerror!Value {
+/// With `components` (`Where.vec`, `Where.block`, ...), the results are a frame of components and the
+/// index has the frame's shape: each whole component is taken from the branch the index names.
+pub fn where(memory: *ReservedBumpAllocator, x: Value, y: Value, s: @FieldType(@import("../parser.zig").Instruction, "where"), components: ?TableCells) anyerror!Value {
     const a = memory.allocator();
     const second = if (s.arity == 1) x else y;
     const index = try evaluateScope(memory, &.{s.index.*}, x, second);
     if (index.tuple != null) return error.ExpectedArray;
     const results = try a.alloc(Value, s.branches.len);
-    for (s.branches, results) |branch, *result| {
+    for (s.branches, results, 0..) |branch, *result, n| {
         result.* = try evaluateScope(memory, &.{branch}, x, second);
         if (result.tuple != null) return error.ExpectedArray;
-        if (!std.mem.eql(usize, result.shape, index.shape)) return shapeMismatch("Where", &.{ index, result.* });
+        if (n > 0 and !std.mem.eql(usize, result.shape, results[0].shape)) return shapeMismatch("Where", &.{ results[0], result.* });
     }
-    const data = try a.alloc(f64, index.data.len);
-    for (data, index.data, 0..) |*item, i, position| {
+    const shape = results[0].shape;
+    const frame_rank = if (components) |cells| switch (cells) {
+        .rank => |rank| if (rank > shape.len) return shapeMismatch("Where", &.{ index, results[0] }) else shape.len - rank,
+        .leading => |leading| leading,
+    } else shape.len;
+    if (frame_rank > shape.len or !std.mem.eql(usize, shape[0..frame_rank], index.shape)) return shapeMismatch("Where", &.{ index, results[0] });
+    var size: usize = 1;
+    for (shape[frame_rank..]) |dim| size *= dim;
+    const data = try a.alloc(f64, results[0].data.len);
+    for (index.data, 0..) |i, position| {
         if (i != @floor(i) or i < 0 or i >= @as(f64, @floatFromInt(s.branches.len))) {
             std.debug.print("Where: index {d} is not one of the {d} branches\n", .{ i, s.branches.len });
             return error.IndexOutOfBounds;
         }
-        item.* = results[@intFromFloat(i)].data[position];
+        @memcpy(data[position * size ..][0..size], results[@intFromFloat(i)].data[position * size ..][0..size]);
     }
-    return .{ .data = data, .shape = try a.dupe(usize, index.shape) };
+    return .{ .data = data, .shape = try a.dupe(usize, shape) };
 }
 
 /// `Switch.comp`: a monadic switch is called on each rank-`dimensions` component of `x`; a dyadic

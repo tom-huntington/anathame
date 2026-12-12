@@ -95,6 +95,8 @@ which must return a scalar index, then calls the function at that index with the
 `Where [{makeindex f0 f1 ...}]` is the element-wise switch: it calls `makeindex` and every branch with the same arguments,
 and each result must have the shape of `makeindex`'s. Each element is taken from the branch its index names:
 `Where [{less add sub}]` on `[1 5 3]` and `[3 3 3]` is `[¯2 8 6]`.
+`Where.vec`, `Where.mat`, `Where.block` and `Where.cell` switch whole components: the branches return a frame of
+components, `makeindex` returns an array of the frame's shape, and each component is taken from the branch its index names.
 
 `Piecewise [{f0 f1 ... fn}]` is dyadic: its second argument is a vector of `n` ascending thresholds, which split the reals into the `n+1` intervals
 `(-∞, t0)`, `[t0, t1)`, …, `[t(n-1), ∞)`. It calls the monadic function of the interval its scalar first argument lies in on that argument:
