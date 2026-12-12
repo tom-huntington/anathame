@@ -3,18 +3,18 @@ off =\ indexin^"...F.7|..-L.J..#"
 on =\ off \ sub^15 |φ sign mul
 
 
-maske = \shape take,2 iota mod,2 pick^[[0_0 14_224] [131_56 0_0]] base,2
+maske = \shape take,2 iota mod,2 pick^[[0_0 131_56] [14_224 0_0]] base,2
 
 
 shifts =\ {Eachr.vec rotate.fill,0},[-2_0 -1_1 0_2 1_1 2_0 1_-1 0_-2 -1_-1] transpose,[1 2 0]
-p1 =\ unsqueeze,-2 |φ maske power Reduce mul (radical |𝓈 div radical) Unc max
+p1 =\ unsqueeze,-2 |φ maske power Reduce mul (radical |𝓈 div radical) Each pick^[0 1 3 2] Unc max
 
 pretty = Stencil,[3_3 2_2] id
 basee = Each pick^[0 0 0 13 0 11 3 0 0 2 7 0 5 0 0 0]
 multiplier =\ shape iota Unc {λ λ 1 + 𝕩 + 1000*𝕪}
 unstamp =\ pretty deshape.mat drop,1 stride,2 equals,3 antibase,2
 score =\ unstamp basee \ multiplier |𝓈 mul
-complete = Repeat,∞ \ (shifts p1 |𝓈 max) |φ sign mul 
+complete = Repeat,∞ \ (shifts p1) |𝓈 Where ⟦ {kestrel equals,1} kestrel kite ⟧
 stamp =\ base,2 sub^3 |σ Where.vec ⟦ {kite equals,0} kestrel {kestrel div,3}  ⟧ couple,0 deshape.mat adjoin^0 reshape.vec,[3 3] Overlap,[2 2] mul slice,[2_-2 2_-2] radical complete 
 
 \ lines pad,[1_1 1_1],@# debug.str \ off stamp score total
