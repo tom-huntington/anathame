@@ -1,0 +1,19 @@
+
+fmt = $ *Room "{s}":
+      $ 
+      $ _
+      $ 
+      $ _
+      $ 
+      $ 
+      $ *
+
+room =\\ format.braces,fmt |𝒹 antiformat
+
+mundane2 =\\ Path 
+mundane =\lambda pick,1 room^_y first.vec lines Path 
+base =\lambda Switch [{(pick,0 equals,0) kite,null mundane,_y  }]
+
+# room,@2
+# Display.string
+𝓌λ [9 @T @E @W] |> Recurse base children combine
