@@ -17,6 +17,8 @@ score =\ unstamp basee \ multiplier |𝓈 mul
 complete = Repeat,∞ \ (shifts p1) |𝓈 Where ⟦ {kestrel equals,1} kestrel kite ⟧
 stamp =\ base,2 sub^3 |σ Where.vec ⟦ {kite equals,0} kestrel {kestrel div,3}  ⟧ couple,0 deshape.mat adjoin^0 reshape.vec,[3 3] Overlap,[2 2] mul slice,[2_-2 2_-2] radical complete 
 
+# investigate what happened at f3d5fc2 and f3d5fc2~
+
 \ lines pad,[1_1 1_1],@# debug.str \ off stamp score total
 
 # std imports
