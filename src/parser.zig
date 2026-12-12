@@ -169,10 +169,11 @@ var error_source: ?[]const u8 = null;
 var expected_function_reported = false;
 
 /// Print `message`, then the line of `error_source` that `span` lies on with a caret under `span`.
-fn reportAt(span: []const u8, comptime message: []const u8, args: anytype) void {
+pub fn reportAt(span: []const u8, comptime message: []const u8, args: anytype) void {
+    // Outside `parse` (e.g. the formatter's pre-pass) stay quiet: `parse` reports the error again with its line.
+    const source = error_source orelse return;
     const token = std.mem.trim(u8, span, " \t\r\n");
     std.debug.print(message, args);
-    const source = error_source orelse return;
     const base = @intFromPtr(source.ptr);
     const at = @intFromPtr(token.ptr);
     if (at < base or at + token.len > base + source.len) return;

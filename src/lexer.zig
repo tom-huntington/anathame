@@ -35,7 +35,10 @@ pub const Lexer = struct {
         const c = self.source[self.offset];
         self.offset += 1;
         if (c == '$') {
-            if (self.offset == self.source.len or self.source[self.offset] != ' ') return error.InvalidInput;
+            if (self.offset == self.source.len or self.source[self.offset] != ' ') {
+                @import("parser.zig").reportAt(self.source[start..self.offset], "InvalidInput: a `$` string line must be followed by a space: write `$ ` (even for an empty line), and continue a string with `$ ` on the next line.\n", .{});
+                return error.InvalidInput;
+            }
             self.offset += 1;
             while (true) {
                 while (self.offset < self.source.len and self.source[self.offset] != '\n' and self.source[self.offset] != '\r') self.offset += 1;
