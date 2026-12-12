@@ -188,7 +188,7 @@ test "day 9" {
         \\ proj =\ area negate
         \\ normalize =\ ApplyUnder sort transpose,[0 2 1]
         \\ optimize =\ Sort.by proj
-        \\ part2 =\ ints2d \ first.vec |s adjoin \ Pairwise couple.vec optimize normalize |phi (combinations.vec,2 optimize normalize) \\ green -> Find.mat ([[p q] [r s]] -> green |> MapFold.mat and (([[x y] [u v]] -> p<u && q<v && r>x && s>y ) not)  ) area
+        \\ part2 =\ ints2d \ first.vec |s adjoin.vec \ Pairwise couple.vec optimize normalize |phi (combinations.vec,2 optimize normalize) \\ green -> Find.mat ([[p q] [r s]] -> green |> MapFold.mat and (([[x y] [u v]] -> p<u && q<v && r>x && s>y ) not)  ) area
         \\ \ part1 ** part2
     , "[50 24]", @src());
 }

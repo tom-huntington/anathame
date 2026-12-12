@@ -1193,20 +1193,16 @@ pub fn joinComponents(a: std.mem.Allocator, x: Value, y: Value, dimensions: usiz
     return concatenate(a, x, y, dimensions, "join");
 }
 
-/// `adjoin`: add the lower-rank argument as one more component of the other, along its leading axis:
-/// `[1 2 3] 4 |> adjoin` is `[1 2 3 4]` and `[1_2] [3 4] |> adjoin` is `[1_2 3_4]`. The ranks differ by one,
-/// or one argument is a scalar, which repeats to fill a component: `[1_2] 0 |> adjoin` is `[1_2 0_0]`.
+/// `adjoin`: add a scalar as one more element at the end (or start) of each trailing vector:
+/// `[1 2 3] 4 |> adjoin` is `[1 2 3 4]` and `[1_2 3_4] 0 |> adjoin` is `[1_2_0 3_4_0]`.
 pub fn adjoin(a: std.mem.Allocator, x: Value, y: Value) !Value {
-    if (x.tuple != null or y.tuple != null) return error.ExpectedArray;
-    const low = @min(x.shape.len, y.shape.len);
-    const high = @max(x.shape.len, y.shape.len);
-    if (high == 0 or (low != 0 and high != low + 1)) return @import("../runtime.zig").shapeMismatch("adjoin", &.{ x, y });
-    return concatenate(a, x, y, high - 1, "adjoin");
+    return adjoinComponents(a, x, y, 0);
 }
 
 /// `adjoin.vec`, `adjoin.mat`: add the argument of rank `dimensions` or less as one more component
 /// along the axis before the rank-`dimensions` components of the other, whose frame it broadcasts over:
 /// `[1_2 3_4] [5 6] |> adjoin.vec` is `[1_2 3_4 5_6]`, and a lower rank repeats to fill a component.
+/// `adjoin.block` takes the components to have rank one less than the higher-rank argument.
 pub fn adjoinComponents(a: std.mem.Allocator, x: Value, y: Value, dimensions: usize) !Value {
     if (x.tuple != null or y.tuple != null) return error.ExpectedArray;
     if (@min(x.shape.len, y.shape.len) > dimensions or @max(x.shape.len, y.shape.len) <= dimensions) return error.InvalidAxis;
