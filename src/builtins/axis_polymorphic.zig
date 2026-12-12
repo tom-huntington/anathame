@@ -574,18 +574,6 @@ pub fn dropComponents(a: std.mem.Allocator, x: Value, count_: Value, dimensions:
     return parts.tuple.?[if (count_.data[0] < 0) @as(usize, 0) else 1];
 }
 
-/// Prepend a row y to the leading axis of array x.
-pub fn prepend(a: std.mem.Allocator, x: Value, y: Value) !Value {
-    if (x.tuple != null or y.tuple != null) return error.ExpectedArray;
-    if (x.shape.len == 0 or !std.mem.eql(usize, x.shape[1..], y.shape)) return @import("../runtime.zig").shapeMismatch(@src().fn_name, &.{ x, y });
-    const shape = try a.dupe(usize, x.shape);
-    shape[0] = try std.math.add(usize, shape[0], 1);
-    const data = try a.alloc(f64, try std.math.add(usize, x.data.len, y.data.len));
-    @memcpy(data[0..y.data.len], y.data);
-    @memcpy(data[y.data.len..], x.data);
-    return .{ .data = data, .shape = shape };
-}
-
 /// Whether each needle scalar is in each trailing vector by default.
 pub fn memberof(a: std.mem.Allocator, haystack: Value, needle: Value) !Value {
     return memberofComponents(a, haystack, needle, 0);
@@ -1169,10 +1157,6 @@ pub fn coupleComponents(a: std.mem.Allocator, x: Value, y: Value, dimensions: us
     return .{ .data = data, .shape = try std.mem.concat(a, usize, &.{ pairs.shape, cell }) };
 }
 
-/// Join rank-`dimensions` components of `x` and `y` along the axis before them.
-/// An argument of rank `dimensions` is a single component, and one of lower rank repeats cyclically
-/// to fill a component, as in Uiua's join; the frames around that axis broadcast like numpy:
-/// `[1_2 5_6] [3 4] |> join.vec` is `[1_2 5_6 3_4]` and `[1_2 5_6] 0 |> join.vec` is `[1_2 5_6 0_0]`.
 /// `reshape.vec,[2 2]`: reshape the trailing `dimensions` axes of `x` to `new_shape`, keeping the
 /// leading axes. Exact only: the trailing axes must hold as many elements as `new_shape`.
 pub fn reshapeComponents(a: std.mem.Allocator, x: Value, new_shape: Value, dimensions: usize) !Value {
@@ -1194,13 +1178,49 @@ pub fn reshapeComponents(a: std.mem.Allocator, x: Value, new_shape: Value, dimen
     return .{ .data = x.data, .shape = shape };
 }
 
-pub fn joinComponents(a: std.mem.Allocator, x_: Value, y_: Value, dimensions: usize) !Value {
-    if (x_.tuple != null or y_.tuple != null) return error.ExpectedArray;
-    if (x_.shape.len < dimensions and y_.shape.len < dimensions) return error.InvalidAxis;
-    const x = if (x_.shape.len < dimensions) try extendToComponent(a, x_, y_, dimensions) else x_;
-    const y = if (y_.shape.len < dimensions) try extendToComponent(a, y_, x_, dimensions) else y_;
+/// `join`: concatenate arrays of equal rank along their last axis, broadcasting the frames before it:
+/// `[1 2] [3 4] |> join` is `[1 2 3 4]` and `[1_2 3_4] [5_6 7_8] |> join` is `[1_2_5_6 3_4_7_8]`.
+pub fn join(a: std.mem.Allocator, x: Value, y: Value) !Value {
+    return joinComponents(a, x, y, 0);
+}
+
+/// `join.vec`, `join.mat`: concatenate arrays of equal rank along the axis before their
+/// rank-`dimensions` components: `[1_2 5_6] [3_4] |> join.vec` is `[1_2 5_6 3_4]`.
+pub fn joinComponents(a: std.mem.Allocator, x: Value, y: Value, dimensions: usize) !Value {
+    if (x.tuple != null or y.tuple != null) return error.ExpectedArray;
+    if (x.shape.len != y.shape.len) return @import("../runtime.zig").shapeMismatch("join", &.{ x, y });
+    if (x.shape.len <= dimensions) return error.InvalidAxis;
+    return concatenate(a, x, y, dimensions, "join");
+}
+
+/// `adjoin`: add the lower-rank argument as one more component of the other, along its leading axis:
+/// `[1 2 3] 4 |> adjoin` is `[1 2 3 4]` and `[1_2] [3 4] |> adjoin` is `[1_2 3_4]`. The ranks differ by one,
+/// or one argument is a scalar, which repeats to fill a component: `[1_2] 0 |> adjoin` is `[1_2 0_0]`.
+pub fn adjoin(a: std.mem.Allocator, x: Value, y: Value) !Value {
+    if (x.tuple != null or y.tuple != null) return error.ExpectedArray;
+    const low = @min(x.shape.len, y.shape.len);
+    const high = @max(x.shape.len, y.shape.len);
+    if (high == 0 or (low != 0 and high != low + 1)) return @import("../runtime.zig").shapeMismatch("adjoin", &.{ x, y });
+    return concatenate(a, x, y, high - 1, "adjoin");
+}
+
+/// `adjoin.vec`, `adjoin.mat`: add the argument of rank `dimensions` or less as one more component
+/// along the axis before the rank-`dimensions` components of the other, whose frame it broadcasts over:
+/// `[1_2 3_4] [5 6] |> adjoin.vec` is `[1_2 3_4 5_6]`, and a lower rank repeats to fill a component.
+pub fn adjoinComponents(a: std.mem.Allocator, x: Value, y: Value, dimensions: usize) !Value {
+    if (x.tuple != null or y.tuple != null) return error.ExpectedArray;
+    if (@min(x.shape.len, y.shape.len) > dimensions or @max(x.shape.len, y.shape.len) <= dimensions) return error.InvalidAxis;
+    return concatenate(a, x, y, dimensions, "adjoin");
+}
+
+/// Concatenate rank-`dimensions` components of `x` and `y` along the axis before them.
+/// An argument of rank `dimensions` is a single component, and one of lower rank repeats cyclically
+/// to fill a component; the frames around that axis broadcast like numpy.
+fn concatenate(a: std.mem.Allocator, x_: Value, y_: Value, dimensions: usize, name: []const u8) !Value {
+    const x = if (x_.shape.len < dimensions) try extendToComponent(a, x_, y_, dimensions, name) else x_;
+    const y = if (y_.shape.len < dimensions) try extendToComponent(a, y_, x_, dimensions, name) else y_;
     const cell = x.shape[x.shape.len - dimensions ..];
-    if (!std.mem.eql(usize, cell, y.shape[y.shape.len - dimensions ..])) return @import("../runtime.zig").shapeMismatch("join", &.{ x, y });
+    if (!std.mem.eql(usize, cell, y.shape[y.shape.len - dimensions ..])) return @import("../runtime.zig").shapeMismatch(name, &.{ x, y });
     const Side = struct {
         frame: []const usize,
         count: usize,
@@ -1211,6 +1231,11 @@ pub fn joinComponents(a: std.mem.Allocator, x_: Value, y_: Value, dimensions: us
     };
     const xs = Side.of(x, dimensions);
     const ys = Side.of(y, dimensions);
+    for (0..@min(xs.frame.len, ys.frame.len)) |i| {
+        const xd = xs.frame[xs.frame.len - 1 - i];
+        const yd = ys.frame[ys.frame.len - 1 - i];
+        if (xd != yd and xd != 1 and yd != 1) return @import("../runtime.zig").shapeMismatch(name, &.{ x, y });
+    }
     var cell_size: usize = 1;
     for (cell) |dim| cell_size = try std.math.mul(usize, cell_size, dim);
     const x_block = try std.math.mul(usize, xs.count, cell_size);
@@ -1357,11 +1382,11 @@ pub fn pseudoinverse(a: std.mem.Allocator, x: Value, _: Value) !Value {
 }
 
 /// Repeat the lower-rank `v` cyclically to one rank-`dimensions` component of `other`.
-fn extendToComponent(a: std.mem.Allocator, v: Value, other: Value, dimensions: usize) !Value {
+fn extendToComponent(a: std.mem.Allocator, v: Value, other: Value, dimensions: usize, name: []const u8) !Value {
     const cell = other.shape[other.shape.len - dimensions ..];
-    if (!std.mem.endsWith(usize, cell, v.shape)) return @import("../runtime.zig").shapeMismatch("join", &.{ v, other });
+    if (!std.mem.endsWith(usize, cell, v.shape)) return @import("../runtime.zig").shapeMismatch(name, &.{ v, other });
     const data = try a.alloc(f64, frameSize(cell));
-    if (v.data.len == 0 and data.len != 0) return @import("../runtime.zig").shapeMismatch("join", &.{ v, other });
+    if (v.data.len == 0 and data.len != 0) return @import("../runtime.zig").shapeMismatch(name, &.{ v, other });
     for (data, 0..) |*item, i| item.* = v.data[i % v.data.len];
     return .{ .data = data, .shape = cell };
 }

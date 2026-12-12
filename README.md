@@ -133,7 +133,7 @@ Empty arrays for Monoids are supported. The binary monoids `and` `or` short circ
 `Monadicfold,seeds f` is the list-monad fold, `(b -> a -> [b]) -> [b] -> [a] -> [b]`: it walks the items of a tuple or the rows of an array,
 keeping a list of states that starts as `seeds`, whose rows are the states (so a single scalar state is `[0]`, not `0`). Each step calls `f state item` on every state and concatenates the results,
 where a result of a state's shape is one state and a result one rank higher is a list of states (empty to drop a branch).
-It returns the final states, shape `{n}` followed by the state shape: `[1 2] Monadicfold,[0] join` is `[0 2 1 2]`, and `[1 2] Monadicfold,[0 5] join` is `[0 2 1 2 5 2 1 2]`.
+It returns the final states, shape `{n}` followed by the state shape: `[1 2] Monadicfold,[0] couple` is `[0 2 1 2]`, and `[1 2] Monadicfold,[0 5] couple` is `[0 2 1 2 5 2 1 2]`.
 One cannot do without `Mapaccum`, signature `(a -> b -> (a,c)) -> a -> [b] -> [c]`.
 Building `a -> b -> (a,c)` tacitly is sometimes difficult so we have `~>` "coroutines"
 which can be inserted into a tacit expression computing `a -> b -> c` to yeild an intermediate result.
@@ -213,7 +213,12 @@ Dyadic pervasives broadcast like numpy: shapes align on trailing axes and length
 `couple` pairs its arguments componentwise along a new trailing axis and broadcasts the same way:
 `[1 2 3] [4 5 6] |> couple` is `[1_4 2_5 3_6]`, and `1 [2 3 4] |> couple` or `[1] [2 3 4] |> couple` is `[1_2 1_3 1_4]`.
 `couple.vec` pairs whole vectors instead (`[1 2] [3 4] |> couple.vec` is `[1_2 3_4]`), and `couple.mat` whole matrices; their frames broadcast.
-`join.vec` joins vectors along the axis before them, as Uiua's `join` does rows: `[1_2 5_6] [3 4] |> join.vec` is `[1_2 5_6 3_4]`. A lower-rank argument repeats to fill a vector (`[1_2] 0 |> join.vec` is `[1_2 0_0]`), and the frames broadcast.
+`join` concatenates two arrays of the same rank along their last axis: `[1 2] [3 4] |> join` is `[1 2 3 4]` and `[1_2 3_4] [5_6 7_8] |> join` is `[1_2_5_6 3_4_7_8]`; the frames before that axis broadcast.
+`join.vec` and `join.mat` concatenate along the axis before the vectors or matrices (`[1_2 3_4] [5_6 7_8] |> join.vec` is `[1_2 3_4 5_6 7_8]`), and `join.block` along the leading axis, as Uiua's `join`.
+`adjoin` adds the lower-rank argument as one more component of the other, along its leading axis, so the ranks must differ by one: `[1 2 3] 4 |> adjoin` is `[1 2 3 4]`, `4 [1 2 3] |> adjoin` is `[4 1 2 3]` and `[1_2] [3 4] |> adjoin` is `[1_2 3_4]`.
+A scalar instead repeats to fill a component of the other's rank minus one: `[1_2] 0 |> adjoin` is `[1_2 0_0]`.
+`adjoin.vec` and `adjoin.mat` fix the component rank: an argument of that rank or less (repeated to fill a component) is added along the axis before the components of the other, across its frame: `[[1_2] [3_4]] 0 |> adjoin.vec` is `[[1_2 0_0] [3_4 0_0]]`.
+The standard library's `prepend` (and `cons`) is `Flip adjoin.comp`: `prepend,0` on `[1 2 3]` is `[0 1 2 3]`.
 `unsqueeze,i` inserts a length-1 axis at position `i`, as numpy's `expand_dims`; a negative `i` counts from the end: `unsqueeze,0` on shape `{2,3}` gives `{1,2,3}` and `unsqueeze,-1` gives `{2,3,1}`.
 `fixrank,r` prepends length-1 axes to its argument until its rank is `r`; a rank already `r` or more is left as is: `fixrank,3` on shape `{2,3}` gives `{1,2,3}`.
 `tally,y` is the length of axis `y` of its argument, elementwise over `y`; a negative `y` counts from the end, and an axis that does not exist has length 1: on shape `{2,3}`, `tally,1` is `3`, `tally,-2` is `2` and `tally,[0 2]` is `[2 1]`.

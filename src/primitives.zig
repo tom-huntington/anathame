@@ -93,10 +93,10 @@ pub fn arity(name: []const u8) ?usize {
         .{ "tuple", {} },            .{ "reshape", {} },      .{ "fill", {} },           .{ "full", {} },            .{ "base", {} },
         .{ "join", {} },             .{ "couple", {} },       .{ "distance", {} },       .{ "quadrance", {} },       .{ "tally", {} },
         .{ "stride", {} },           .{ "stride.vec", {} },   .{ "count", {} },          .{ "take", {} },            .{ "drop", {} },
-        .{ "prepend", {} },          .{ "indexin", {} },      .{ "memberof", {} },       .{ "select", {} },          .{ "split", {} },
+        .{ "adjoin", {} },           .{ "indexin", {} },      .{ "memberof", {} },       .{ "select", {} },          .{ "split", {} },
         .{ "split.first", {} },      .{ "antisplit", {} },    .{ "keep", {} },           .{ "antibase", {} },        .{ "regex.ismatch", {} },
         .{ "regex.all", {} },        .{ "regex.first", {} },  .{ "convolve.same", {} },  .{ "convolve.valid", {} },  .{ "convolve.full", {} },
-        .{ "cartesian_pow", {} },    .{ "compare", {} },      .{ "cons", {} },           .{ "case", {} },            .{ "power", {} },
+        .{ "cartesian_pow", {} },    .{ "compare", {} },      .{ "case", {} },            .{ "power", {} },
         .{ "log", {} },              .{ "replace", {} },      .{ "unsqueeze", {} },      .{ "fixrank", {} },         .{ "antiformat", {} },
         .{ "antiformat.empty", {} }, .{ "format", {} },        .{ "rotate", {} },          .{ "transpose", {} },
         .{ "tile", {} },             .{ "difference", {} },
@@ -455,7 +455,6 @@ pub fn lookup(name: []const u8) ?Function {
     if (std.mem.eql(u8, name, "multiply")) return &pervasives.mul;
     if (std.mem.eql(u8, name, "subtract")) return &pervasives.sub;
     if (std.mem.eql(u8, name, "modulo")) return &pervasives.mod;
-    if (std.mem.eql(u8, name, "cons")) return &axis_polymorphic.prepend;
     return null;
 }
 

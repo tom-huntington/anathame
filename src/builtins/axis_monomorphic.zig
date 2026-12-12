@@ -945,41 +945,6 @@ pub fn base(a: std.mem.Allocator, x: Value, bases: Value) !Value {
     return .{ .data = data, .shape = shape };
 }
 
-/// Uiua join: concatenate rows, extending lower-rank arguments to a full row.
-pub fn join(a: std.mem.Allocator, x: Value, y: Value) !Value {
-    if (x.tuple != null or y.tuple != null) return error.ExpectedArray;
-    const xr = x.shape.len;
-    const yr = y.shape.len;
-    // Uiua's empty vector is an identity when joining different ranks.
-    if (xr < yr and xr == 1 and x.shape[0] == 0) return y;
-    if (yr < xr and yr == 1 and y.shape[0] == 0) return x;
-    const rank = @max(1, @max(xr, yr));
-    const larger = if (xr >= yr) x else y;
-    const row_shape = larger.shape[@min(1, larger.shape.len)..];
-    if (xr == yr) {
-        if (xr > 0 and !std.mem.eql(usize, x.shape[1..], y.shape[1..]))
-            return @import("../runtime.zig").shapeMismatch(@src().fn_name, &.{ x, y });
-    } else {
-        const smaller = if (xr < yr) x else y;
-        if (!std.mem.endsWith(usize, row_shape, smaller.shape))
-            return @import("../runtime.zig").shapeMismatch(@src().fn_name, &.{ x, y });
-    }
-    var row_size: usize = 1;
-    for (row_shape) |dim| row_size = try std.math.mul(usize, row_size, dim);
-    const x_rows = if (xr == rank) x.shape[0] else 1;
-    const y_rows = if (yr == rank) y.shape[0] else 1;
-    const shape = try a.alloc(usize, rank);
-    errdefer a.free(shape);
-    shape[0] = try std.math.add(usize, x_rows, y_rows);
-    @memcpy(shape[1..], row_shape);
-    const x_size = try std.math.mul(usize, x_rows, row_size);
-    const data = try a.alloc(f64, try std.math.mul(usize, shape[0], row_size));
-    // Lower-rank arrays repeat cyclically to fill the missing row dimensions.
-    for (data[0..x_size], 0..) |*item, i| item.* = x.data[i % x.data.len];
-    for (data[x_size..], 0..) |*item, i| item.* = y.data[i % y.data.len];
-    return .{ .data = data, .shape = shape };
-}
-
 /// Pair `x` and `y` componentwise along a new trailing axis of length 2, broadcasting like numpy:
 /// `[1 2 3] [4 5 6]` gives `[1_4 2_5 3_6]` and `1 [2 3 4]` gives `[1_2 1_3 1_4]`.
 pub fn couple(a: std.mem.Allocator, x: Value, y: Value) !Value {

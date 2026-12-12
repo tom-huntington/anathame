@@ -4,6 +4,7 @@ part2 =\ replace,[0_6] sort reverse part1
 \ indexin^"roygbv" part1∗part2
 
 # std imports
-# differences = Stencil,2 Flip sub
+# prepend = Flip adjoin.comp
+# differences = Stencil.comp,2 Flip sub
 # dec = sub,1
-# sum = Accumulate,0 add
+# sum = Accumulate.comp,0 add
