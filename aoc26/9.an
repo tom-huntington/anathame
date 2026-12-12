@@ -3,11 +3,11 @@ off =\ indexin^"...F.7|..-L.J..#"
 on =\ off \ sub^15 |φ sign mul
 
 
-maske = \shape take,2 iota mod,2 pick^[[14_224 0_0] [0_0 131_56]] base,2
+maske = \shape take,2 iota mod,2 pick^[[0_0 14_224] [131_56 0_0]] base,2
 
 
 shifts =\ {Eachr.vec rotate.fill,0},[-2_0 -1_1 0_2 1_1 2_0 1_-1 0_-2 -1_-1] transpose,[1 2 0]
-stamp =\ base,2 sub^3 |σ Where.vec ⟦ {kite equals,0} kestrel {kestrel div,3}  ⟧ couple,0 deshape.mat adjoin^0 reshape.vec,[3 3] Overlap,[2 2] mul radical shifts \ unsqueeze,-2 |φ maske power Reduce mul
+stamp =\ base,2 sub^3 |σ Where.vec ⟦ {kite equals,0} kestrel {kestrel div,3}  ⟧ couple,0 deshape.mat adjoin^0 reshape.vec,[3 3] Overlap,[2 2] mul radical shifts \ unsqueeze,-2 |φ maske power Reduce mul debug.complex
 
 \ lines pad,[1_1 1_1],@# debug.str \ off stamp
 
