@@ -322,9 +322,22 @@ fn leadingRows(a: std.mem.Allocator, x: Value) ![]const Value {
 /// fills a single hole with its whole argument. Several captures of one shape are stacked, `"1 to 3" |> antiformat,"_ to _"` is `[1 3]`; otherwise they form a tuple.
 pub fn antiformat(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
     return antiformatQuiet(a, x, pattern) catch |err| {
-        if (err == error.AntiformatMismatch) std.debug.print("AntiformatMismatch: string did not match the format string\n", .{});
+        if (err == error.AntiformatMismatch) {
+            std.debug.print("AntiformatMismatch: string did not match the format string\n", .{});
+            printCodepoints(pattern.data);
+            std.debug.print("\n-------------------------------------\n", .{});
+            printCodepoints(x.data);
+            std.debug.print("\n", .{});
+        }
         return err;
     };
+}
+
+fn printCodepoints(data: []const f64) void {
+    for (data) |c| {
+        const code: u21 = if (c >= 0 and c <= 0x10FFFF) @intFromFloat(c) else '?';
+        std.debug.print("{u}", .{code});
+    }
 }
 
 /// `antiformat` that returns the empty array `[]` when the string does not match.
