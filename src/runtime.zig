@@ -960,6 +960,9 @@ fn componentOperation(memory: *ReservedBumpAllocator, c: @FieldType(@import("par
             (c.function.* == .partial and std.mem.eql(u8, c.function.partial.name, name)))
             return @field(@import("builtins/axis_polymorphic.zig"), name ++ "Components")(memory.allocator(), x, if (c.function.* == .partial) c.function.partial.argument else y, dimensions);
     }
+    if ((c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "rotate")) or
+        (c.function.* == .partial and std.mem.eql(u8, c.function.partial.name, "rotate")))
+        return @import("builtins/rotate.zig").rotateComponents(memory.allocator(), x, if (c.function.* == .partial) c.function.partial.argument else y, dimensions);
     if (c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "sort"))
         return @import("builtins/axis_polymorphic.zig").sortComponents(memory.allocator(), x, dimensions);
     if (c.function.* == .primitive and std.mem.eql(u8, c.function.primitive, "reverse"))
