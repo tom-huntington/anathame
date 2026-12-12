@@ -316,6 +316,8 @@ fn define(a: std.mem.Allocator, name: []const u8, source_body: []const u8, names
     // A single function of known arity, such as `sub,1` or `Stencil,2 Flip sub`, needs no scope;
     // a combination of functions does: `name =\ ...`.
     const definition: Instruction = if (is_function) blk: {
+        // A scope with its argument bound, as in `{Eachr f},v`, is still one function.
+        if (try singleFunction(a, body)) |function| break :blk function;
         if (body.len != 1 or body[0] != .scope) {
             reportAt(source_body, "Invalid definition of '{s}': `{s}` opens a scope, but the body is {d} items rather than one function.\nTo declare a combination of functions, open a scope for the whole body: `{s} =\\ ...` (monadic) or `{s} =\\\\ ...` (dyadic)\n", .{ name, declaration, body.len, name, name });
             return error.InvalidSyntax;
