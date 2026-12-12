@@ -31,8 +31,31 @@ comptime {
 const Format = @import("logging.zig").Format;
 pub const DebugFormats = struct { x: Format = .numbers, y: Format = .numbers, o: Format = .numbers };
 
+const DebugTargets = struct { x: bool = false, y: bool = false, o: bool = false };
+
+/// `x`, `y`, `o`, `xy`, `xo`, `yo` or `xyo`: which of the arguments and result a suffix sets.
+fn debugTargets(part: []const u8) ?DebugTargets {
+    var targets: DebugTargets = .{};
+    var rest = part;
+    if (std.mem.startsWith(u8, rest, "x")) {
+        targets.x = true;
+        rest = rest[1..];
+    }
+    if (std.mem.startsWith(u8, rest, "y")) {
+        targets.y = true;
+        rest = rest[1..];
+    }
+    if (std.mem.startsWith(u8, rest, "o")) {
+        targets.o = true;
+        rest = rest[1..];
+    }
+    if (rest.len != 0 or rest.len == part.len) return null;
+    return targets;
+}
+
 /// `Debug` followed by suffixes: `.str`, `.complex` or `.shape` set every format,
-/// `.x.str`, `.y.complex`, `.o.shape`, ... set the format of x, y or the result.
+/// `.x.str`, `.y.complex`, `.o.shape`, `.xy.str`, `.yo.shape`, ... set the format of
+/// the named ones of x, y and the result.
 /// The suffixes apply left to right, e.g. `Debug.str.o.shape`. `Debugshape` is `Debug.shape`.
 pub fn debugFormats(name: []const u8) ?DebugFormats {
     if (std.mem.eql(u8, name, "Debugshape")) return .{ .x = .shape, .y = .shape, .o = .shape };
@@ -41,10 +64,13 @@ pub fn debugFormats(name: []const u8) ?DebugFormats {
     var parts = std.mem.splitScalar(u8, name["Debug".len..], '.');
     if (parts.next().?.len != 0) return null;
     while (parts.next()) |part| {
-        const target: ?*Format = if (std.mem.eql(u8, part, "x")) &formats.x else if (std.mem.eql(u8, part, "y")) &formats.y else if (std.mem.eql(u8, part, "o")) &formats.o else null;
-        const format_name = if (target != null) parts.next() orelse return null else part;
+        const targets = debugTargets(part);
+        const format_name = if (targets != null) parts.next() orelse return null else part;
         const format: Format = if (std.mem.eql(u8, format_name, "str")) .strings else if (std.mem.eql(u8, format_name, "complex")) .complex else if (std.mem.eql(u8, format_name, "shape")) .shape else return null;
-        if (target) |t| t.* = format else formats = .{ .x = format, .y = format, .o = format };
+        const t = targets orelse DebugTargets{ .x = true, .y = true, .o = true };
+        if (t.x) formats.x = format;
+        if (t.y) formats.y = format;
+        if (t.o) formats.o = format;
     }
     return formats;
 }
