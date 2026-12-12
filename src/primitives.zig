@@ -137,7 +137,7 @@ pub fn arity(name: []const u8) ?usize {
         .{ "regex.ismatch", {} },    .{ "regex.all", {} },     .{ "regex.first", {} },  .{ "convolve.same", {} }, .{ "convolve.valid", {} },
         .{ "convolve.full", {} },    .{ "cartesian_pow", {} }, .{ "compare", {} },      .{ "case", {} },          .{ "power", {} },
         .{ "log", {} },              .{ "replace", {} },       .{ "unsqueeze", {} },    .{ "fixrank", {} },       .{ "antiformat", {} },
-        .{ "antiformat.empty", {} }, .{ "format", {} },        .{ "rotate", {} },       .{ "transpose", {} },     .{ "tile", {} },
+        .{ "antiformat.empty", {} }, .{ "format", {} },        .{ "format.braces", {} }, .{ "rotate", {} },       .{ "transpose", {} },     .{ "tile", {} },
         .{ "difference", {} },
     });
     if (dyadic.has(name)) return 2;

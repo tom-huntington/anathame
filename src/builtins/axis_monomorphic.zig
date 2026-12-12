@@ -242,9 +242,19 @@ pub fn fixrank(a: std.mem.Allocator, x: Value, rank_: Value) !Value {
 /// with a single hole `x` fills it whole. A scalar is written as a number (`-2.5`, as `to_string`), a vector
 /// as the string of its code points: `[1 3] |> format,"_ to _"` is `"1 to 3"`.
 pub fn format(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
+    return formatHoles(a, x, pattern, &.{'_'});
+}
+
+/// `format` whose holes are `{}` rather than `_`: `[1 3] |> format.braces,"{} to {}"` is `"1 to 3"`.
+pub fn @"format.braces"(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
+    return formatHoles(a, x, pattern, &.{ '{', '}' });
+}
+
+/// `format` with each occurrence of `hole` in `pattern` as a hole.
+fn formatHoles(a: std.mem.Allocator, x: Value, pattern: Value, hole: []const f64) !Value {
     if (pattern.tuple != null) return error.ExpectedArray;
     if (pattern.shape.len > 1) return error.InvalidInput;
-    const holes = std.mem.count(f64, pattern.data, &.{'_'});
+    const holes = std.mem.count(f64, pattern.data, hole);
     const items: []const Value = if (holes == 1) &.{x} else if (x.tuple) |elements| elements else try leadingRows(a, x);
     if (items.len != holes) {
         std.debug.print("FormatMismatch: the format string has {d} holes but got {d} values\n", .{ holes, items.len });
@@ -252,14 +262,11 @@ pub fn format(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
     }
     var text: std.ArrayList(f64) = .empty;
     defer text.deinit(a);
-    var hole: usize = 0;
-    for (pattern.data) |c| {
-        if (c != '_') {
-            try text.append(a, c);
-            continue;
-        }
-        const item = items[hole];
-        hole += 1;
+    var rest = pattern.data;
+    for (items) |item| {
+        const at = std.mem.indexOf(f64, rest, hole).?;
+        try text.appendSlice(a, rest[0..at]);
+        rest = rest[at + hole.len ..];
         if (item.tuple != null or item.shape.len > 1) return error.InvalidInput;
         if (item.shape.len == 1) {
             try text.appendSlice(a, item.data);
@@ -269,6 +276,7 @@ pub fn format(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
         defer a.free(number);
         for (number) |byte| try text.append(a, @floatFromInt(byte));
     }
+    try text.appendSlice(a, rest);
     const shape = try a.dupe(usize, &.{text.items.len});
     return .{ .data = try text.toOwnedSlice(a), .shape = shape };
 }
