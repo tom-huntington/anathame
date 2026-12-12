@@ -99,6 +99,8 @@ const Macro = struct {
     source: []const u8,
     names: std.StringHashMapUnmanaged(Instruction),
     operands: usize,
+    /// The arity each operand must have, `_f1` or `_f2`; 0 for a bare `_f`, which takes either.
+    arities: [2]usize = .{ 0, 0 },
     // Like built-in HOFs, `Hof,3 f` is `{Hof f},3`: it binds the trailing
     // argument of the dyadic function the HOF makes.
     argument: ?Instruction = null,
@@ -115,14 +117,14 @@ pub const Pattern = union(enum) {
 /// is defined first. A `.comp` in the body takes the suffix of the call
 /// (`combinations.vec`), or none. fmt lists the ones a file uses.
 pub const stdlib = std.StaticStringMap([]const u8).initComptime(.{
-    .{ "Filter", "Lambda\\ _f |s keep.comp" },
+    .{ "Filter", "Lambda\\ _f1 |s keep.comp" },
     .{ "Fix", "Lambda Repeat.comp,inf _f" },
-    .{ "Eachl", "Lambda Table.comp.whole _f" },
-    .{ "Eachr", "Lambda Table.whole.comp _f" },
+    .{ "Eachl", "Lambda Table.comp.whole _f2" },
+    .{ "Eachr", "Lambda Table.whole.comp _f2" },
     .{ "Pairwise", "Lambda Stencil,2 _f" },
-    .{ "Replaceif", "Lambda \\lambda Each.comp _f |s Switchuiua identity kite,_y" },
-    .{ "Sort.by", "Lambda\\ _f rise |s select" },
-    .{ "Select", "Lambda Switch.comp [{_f kestrel kite}]" },
+    .{ "Replaceif", "Lambda \\lambda Each.comp _f1 |s Switchuiua identity kite,_y" },
+    .{ "Sort.by", "Lambda\\ _f1 rise |s select" },
+    .{ "Select", "Lambda Switch.comp [{_f2 kestrel kite}]" },
     .{ "combinations", "\\lambda Tuples.comp,_y less" },
     .{ "all", "Accumulate,1 and" },
     .{ "any", "Accumulate,0 or" },
@@ -272,15 +274,26 @@ fn define(a: std.mem.Allocator, name: []const u8, source_body: []const u8, names
     const is_lambda = first != null and isKeyword(first.?, "Lambda");
     const macro_source = if (is_lambda) source_body[head.offset..] else source_body;
     var placeholders: Lexer = .{ .source = macro_source };
-    var has_f = false;
-    var has_g = false;
+    var used: [2]bool = .{ false, false };
+    var arities: [2]?usize = .{ null, null };
     var has_comp = false;
     while (try placeholders.next()) |token| {
         if (isKeyword(token, "Lambda")) return error.InvalidSyntax;
-        has_f = has_f or isKeyword(token, "_f");
-        has_g = has_g or isKeyword(token, "_g");
         has_comp = has_comp or hasComponentPlaceholder(token);
+        const placeholder = fmt.lambdaName(token);
+        if (placeholder.len < 2 or placeholder[0] != '_' or (placeholder[1] != 'f' and placeholder[1] != 'g')) continue;
+        if (placeholder.len > 3 or (placeholder.len == 3 and placeholder[2] != '1' and placeholder[2] != '2')) continue;
+        const operand: usize = if (placeholder[1] == 'f') 0 else 1;
+        const arity: usize = if (placeholder.len == 3) placeholder[2] - '0' else 0;
+        if (arities[operand]) |previous| if (previous != arity) {
+            std.debug.print("Invalid definition of '{s}': `{s}` and `{s}{s}` disagree on the arity of its function; use the same placeholder throughout.\n", .{ name, placeholder, placeholder[0..2], if (previous == 0) "" else if (previous == 1) "1" else "2" });
+            return error.InvalidSyntax;
+        };
+        arities[operand] = arity;
+        used[operand] = true;
     }
+    const has_f = used[0];
+    const has_g = used[1];
     const is_hof = std.ascii.isUpper(name[0]);
     var words: usize = 0;
     for (name) |c| words += @intFromBool(std.ascii.isUpper(c));
@@ -291,7 +304,7 @@ fn define(a: std.mem.Allocator, name: []const u8, source_body: []const u8, names
     if (is_hof or has_comp) {
         if (std.mem.trim(u8, macro_source, " \t\r\n").len == 0) return error.InvalidSyntax;
         const macro = try a.create(Macro);
-        macro.* = .{ .name = name, .source = macro_source, .names = try names.clone(a), .operands = if (has_g) 2 else if (has_f) 1 else 0 };
+        macro.* = .{ .name = name, .source = macro_source, .names = try names.clone(a), .operands = if (has_g) 2 else if (has_f) 1 else 0, .arities = .{ arities[0] orelse 0, arities[1] orelse 0 } };
         try names.put(a, name, .{ .scope = .{ .arity = 0, .instructions = &.{}, .macro_definition = macro } });
         return;
     }
@@ -317,6 +330,15 @@ fn define(a: std.mem.Allocator, name: []const u8, source_body: []const u8, names
     var named = definition;
     if (named == .scope and named.scope.default_arguments == null) named.scope.name = name;
     try names.put(a, name, named);
+}
+
+fn arityWord(arity: usize) []const u8 {
+    return switch (arity) {
+        1 => "monadic",
+        2 => "dyadic",
+        3 => "triadic",
+        else => "nullary",
+    };
 }
 
 /// The definition a single function body stands for, or null if `body` is not one.
@@ -1292,11 +1314,18 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
             const macro = instruction.scope.macro_definition.?;
             var local_names = try macro.names.clone(a);
             defer local_names.deinit(a);
-            for (([_][]const u8{ "_f", "_g" })[0..macro.operands]) |placeholder| {
+            const placeholder_names = [_][3][]const u8{ .{ "_f", "_f1", "_f2" }, .{ "_g", "_g1", "_g2" } };
+            for (placeholder_names[0..macro.operands], macro.arities[0..macro.operands], 0..) |spellings, required, index| {
                 const operand = result.pop() orelse return error.ExpectedFunction;
                 if (isValue(operand) or operand == .combinator or operand == .alternative) return error.ExpectedFunction;
-                try local_names.put(a, placeholder, operand);
-                try local_names.put(a, fmt.unicodeLambdaName(placeholder).?, operand);
+                if (required != 0) if (@import("runtime.zig").functionArity(operand)) |arity| if (arity != required) {
+                    std.debug.print("'{s}' takes a {s} function as its {s} operand, but was given a {s} one.\n", .{ macro.name, arityWord(required), if (index == 0) "first" else "second", arityWord(arity) });
+                    return error.WrongNumberOfArguments;
+                };
+                for (spellings) |placeholder| {
+                    try local_names.put(a, placeholder, operand);
+                    try local_names.put(a, fmt.unicodeLambdaName(placeholder).?, operand);
+                }
             }
             var body_lexer: Lexer = .{ .source = macro.source, .function_name = macro.name };
             const body = try sequence(a, &body_lexer, null, false, true, &local_names);

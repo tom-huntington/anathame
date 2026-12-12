@@ -30,6 +30,10 @@ pub const lambda_names = [_]struct { ascii: []const u8, unicode: []const u8 }{
     .{ .ascii = "_z", .unicode = "𝕫" },
     .{ .ascii = "_f", .unicode = "𝕗" },
     .{ .ascii = "_g", .unicode = "𝕘" },
+    .{ .ascii = "_f1", .unicode = "𝕗₁" },
+    .{ .ascii = "_f2", .unicode = "𝕗₂" },
+    .{ .ascii = "_g1", .unicode = "𝕘₁" },
+    .{ .ascii = "_g2", .unicode = "𝕘₂" },
 };
 
 const parser = @import("parser.zig");

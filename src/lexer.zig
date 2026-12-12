@@ -108,8 +108,8 @@ pub const Lexer = struct {
             return self.source[start..self.offset];
         }
         if (c == '+' or c == '/' or (c == '-' and (self.offset == self.source.len or (!std.ascii.isDigit(self.source[self.offset]) and self.source[self.offset] != '.' and !std.mem.startsWith(u8, self.source[self.offset..], "inf") and !std.mem.startsWith(u8, self.source[self.offset..], "∞"))))) return self.source[start..self.offset];
-        if (c == '_' and placeholderAt(self.source, start)) {
-            self.offset = start + 2;
+        if (c == '_' and placeholderAt(self.source, start) != null) {
+            self.offset = start + placeholderAt(self.source, start).?;
             return self.source[start..self.offset];
         }
         if (std.mem.indexOfScalar(u8, "[],(){}_*=^", c) != null) return self.source[start..self.offset];
@@ -154,9 +154,13 @@ fn lambdaAt(source: []const u8, i: usize) bool {
 }
 
 /// `_x`, `_y`, `_z`, `_f` and `_g` are placeholders unless the `_` separates strand
-/// items, as in `2_x` or `𝕩_y`. Strand placeholders as `_x__y` or `𝕩_𝕪`.
-fn placeholderAt(source: []const u8, i: usize) bool {
-    if (i + 1 >= source.len or std.mem.indexOfScalar(u8, "xyzfg", source[i + 1]) == null) return false;
-    if (i + 2 < source.len and (std.ascii.isAlphanumeric(source[i + 2]) or source[i + 2] >= 0x80)) return false;
-    return i == 0 or !(std.ascii.isAlphanumeric(source[i - 1]) or source[i - 1] >= 0x80);
+/// items, as in `2_x` or `𝕩_y`. Strand placeholders as `_x__y` or `𝕩_𝕪`. `_f` and `_g`
+/// may carry their function's arity: `_f1`, `_g2`. Returns the placeholder's length.
+fn placeholderAt(source: []const u8, i: usize) ?usize {
+    if (i + 1 >= source.len or std.mem.indexOfScalar(u8, "xyzfg", source[i + 1]) == null) return null;
+    if (i > 0 and (std.ascii.isAlphanumeric(source[i - 1]) or source[i - 1] >= 0x80)) return null;
+    const arity = i + 2 < source.len and (source[i + 1] == 'f' or source[i + 1] == 'g') and (source[i + 2] == '1' or source[i + 2] == '2');
+    const end = i + @as(usize, if (arity) 3 else 2);
+    if (end < source.len and (std.ascii.isAlphanumeric(source[end]) or source[end] >= 0x80)) return null;
+    return end - i;
 }

@@ -10,7 +10,7 @@ a |comb1 b c |comb2 d = comb2(comb1(a b c) d)
 ```
 
 The diagrams at https://www.uiua.org/docs/combinators are most helpful. `|b` and `|b₁` are implicit. Combinators are written with ASCII names, e.g. `|sig`, `|phi1`, `|chi`, or their Unicode spellings `|σ`, `|φ₁`, `|χ`. The single-letter combinators are spelt with Mathematical Script letters: `|𝒷` `|𝓈` `|𝒹` `|𝒹₂` `|𝓃` `|𝓍` `𝓌` `𝒸`.
-`anathame fmt <file>...` rewrites ASCII names to Unicode (also `lambda` `Lambda` `_x` `_y` `_f` `_g` to `λ` `Λ` `𝕩` `𝕪` `𝕗` `𝕘`, and `inf` to `∞`); `run` does this before running, and `watch` on each change. It also lists the standard library definitions a file uses, such as `differences = Stencil,2 Flip sub`, in an `# std imports` comment at the end of the file.
+`anathame fmt <file>...` rewrites ASCII names to Unicode (also `lambda` `Lambda` `_x` `_y` `_f` `_g` `_f1` `_f2` to `λ` `Λ` `𝕩` `𝕪` `𝕗` `𝕘` `𝕗₁` `𝕗₂`, and `inf` to `∞`); `run` does this before running, and `watch` on each change. It also lists the standard library definitions a file uses, such as `differences = Stencil,2 Flip sub`, in an `# std imports` comment at the end of the file.
 In a dyadic scope the implicit composition is `|b₁`, so the first function must be dyadic: a monadic one would discard the second argument, and is an error. To transform one argument first use `|delta` (x), `|d` (y) or `|psi` (both).
 The 3-function combinators check the first function's arity: `|d2`/`|x` take a monadic one, `|chi`/`|phi1` a dyadic one.
 
@@ -56,23 +56,24 @@ Monadic high order functions are capitialized and consume one argument to right:
 Dyadic high order functions are title case and consume two arguments to right `InnerProduct mul add`.
 
 User defined HOFs start with `Lambda` (formatted `Λ`); `_f` (`𝕗`) is the first
-function argument and `_g` (`𝕘`) the second. As with other definitions, a body that is a single
+function argument and `_g` (`𝕘`) the second. A digit gives the arity the function must have: `_f1` (`𝕗₁`) takes a
+monadic function and `_f2` (`𝕗₂`) a dyadic one, checked where the HOF is used; a bare `_f` takes either, as `Repeat` does. As with other definitions, a body that is a single
 function needs no scope, and one combining functions does: `Lambda\ ...`. Their names are title case:
 one word when monadic, two words when dyadic. Like built-in HOFs, `Hof,3 f` is `{Hof f},3`: the comma
 binds the second argument of the dyadic function the HOF makes, which a placeholder lambda names `_y`.
 ```
-Twice =Lambda\ _f _f
-BothThen =Lambda\ _f |phi _g couple
-Scale = Lambda \lambda _f mul,_y
+Twice =Lambda\ _f1 _f1
+BothThen =Lambda\ _f1 |phi _g1 couple
+Scale = Lambda \lambda _f1 mul,_y
 \ Twice add,1 Scale,3 sq
 ```
-The standard library HOFs `Filter` (`Lambda\ _f |s keep.comp`), `Pairwise` (`Lambda Stencil,2 _f`),
-`Sort.by` (`Lambda\ _f rise |s select`) and `Fix` (`Lambda Repeat.comp,inf _f`) are defined the same way.
+The standard library HOFs `Filter` (`Lambda\ _f1 |s keep.comp`), `Pairwise` (`Lambda Stencil,2 _f`),
+`Sort.by` (`Lambda\ _f1 rise |s select`) and `Fix` (`Lambda Repeat.comp,inf _f`) are defined the same way; `Fix` and `Pairwise` take a function of either arity.
 `Repeat,inf f` repeats `f` until its value stops changing.
 With a dyadic `f`, `Repeat,n f` is dyadic and holds `y` constant: `x y -> f(...f(f(x, y), y)..., y)`, so `Repeat,3 add` on `1` and `10` is `31`. `Join Repeat,n f` holds `x` constant instead, as `Fix` of a dyad needs in a monadic chain: `Join Fix mul.mat.boolean`.
-`Replaceif f` (`Lambda \lambda Each.comp _f |s Switchuiua identity kite,_y`) is dyadic: it replaces each component of `x`
+`Replaceif f` (`Lambda \lambda Each.comp _f1 |s Switchuiua identity kite,_y`) is dyadic: it replaces each component of `x`
 for which `f` is truthy with `y`: `Replaceif,0 (mod,2)` on `[1 2 3 4]` is `[0 2 0 4]`; `Replaceif.vec` replaces vectors.
-`Select f` (`Lambda Switch.comp [{_f kestrel kite}]`) is dyadic: it returns `x` when `f` on `x` and `y` is `0`, and `y` when it is `1`:
+`Select f` (`Lambda Switch.comp [{_f2 kestrel kite}]`) is dyadic: it returns `x` when `f` on `x` and `y` is `0`, and `y` when it is `1`:
 `Select greater` is `min` for scalars, and `Reduce Select less` on `[3 9 2]` is `9`. `f` must return a scalar.
 `Select.comp f` selects per component: it calls `f` on each pair of components of `x` and `y`, whose frames broadcast, and takes the component of `x` or `y`:
 `Select.r less` on `[1 7 3]` and `[4 5 6]` is `[4 7 6]`, and `Select.vec {sum |psi less}` on `[1_2 3_4]` and `[0_0]` is `[1_2 3_4]`.
@@ -102,7 +103,7 @@ components, `makeindex` returns an array of the frame's shape, and each componen
 `(-∞, t0)`, `[t0, t1)`, …, `[t(n-1), ∞)`. It calls the monadic function of the interval its scalar first argument lies in on that argument:
 `Piecewise,[0 10] [{negate (mul,2) (add,100)}]` on `-5`, `3` and `10` is `5`, `6` and `110`. There must be one more function than thresholds.
 
-`Each` takes a monadic function. For a dyadic `f`, `Eachl f` (`Lambda Table.comp.whole _f`) maps over the elements of `x`, passing the whole `y` to every call, and `Eachr f` (`Lambda Table.whole.comp _f`) maps over `y` with `x` whole: `Eachl add` on `[1 2 3]` and `10` is `[11 12 13]`, and `Eachr.vec rotate` on a grid and `[1_0 0_1]` gives the grid rotated each way.
+`Each` takes a monadic function. For a dyadic `f`, `Eachl f` (`Lambda Table.comp.whole _f2`) maps over the elements of `x`, passing the whole `y` to every call, and `Eachr f` (`Lambda Table.whole.comp _f2`) maps over `y` with `x` whole: `Eachl add` on `[1 2 3]` and `10` is `[11 12 13]`, and `Eachr.vec rotate` on a grid and `[1_0 0_1]` gives the grid rotated each way.
 `Table f` applies a dyadic `f` to every pair of an element of `x` and an element of `y`; the result's shape is `x`'s frame, then `y`'s, then the shape of each call: `Table add` on `[1 2]` and `[10 20 30]` is `[11_21_31 12_22_32]`.
 `Table.cx.cy` splits `x` into components `cx` and `y` into components `cy` (`.r`, `.vec`, `.mat`, `.block`, `.cell`, or `.whole`, the argument unsplit); a missing component is `.r`, which on a tuple takes its items whole. `Table.whole.vec rotate` on a grid and `[1_0 0_1]` gives the grid rotated each way, stacked along a new leading axis, and `Table.vec.vec equals.vec` compares every vector of `x` with every vector of `y`.
 
