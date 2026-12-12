@@ -75,7 +75,20 @@ pub fn debugFormats(name: []const u8) ?DebugFormats {
     return formats;
 }
 
+/// `Dump`, `Dump.str`, `Dump.complex`, `Dump.vec` or `Dump.shape`: the format `Dump f` prints `f x` in.
+pub fn dumpFormat(name: []const u8) ?Format {
+    if (std.mem.eql(u8, name, "Dump")) return .numbers;
+    if (!std.mem.startsWith(u8, name, "Dump.")) return null;
+    const suffix = name["Dump.".len..];
+    if (std.mem.eql(u8, suffix, "str")) return .strings;
+    if (std.mem.eql(u8, suffix, "complex")) return .complex;
+    if (std.mem.eql(u8, suffix, "vec")) return .vec;
+    if (std.mem.eql(u8, suffix, "shape")) return .shape;
+    return null;
+}
+
 pub fn arity(name: []const u8) ?usize {
+    if (dumpFormat(name) != null) return 1;
     if (std.mem.eql(u8, name, "Recurse") or std.mem.eql(u8, name, "Recurse1")) return 1;
     if (std.mem.eql(u8, name, "conjugate")) return 1;
     if (std.mem.eql(u8, name, "Fanout") or std.mem.eql(u8, name, "Match") or std.mem.eql(u8, name, "Switch") or std.mem.eql(u8, name, "Where")) return 1;
@@ -435,6 +448,7 @@ pub const names = [_][]const u8{
 };
 pub fn known(name: []const u8) bool {
     if (debugFormats(name) != null) return true;
+    if (dumpFormat(name) != null) return true;
     if (std.mem.eql(u8, name, "pad") or std.mem.eql(u8, name, "reshape.fill") or std.mem.eql(u8, name, "pickor") or std.mem.eql(u8, name, "rotate.fill")) return true;
     if (lookup(name) != null) return true;
     for (names) |n| {

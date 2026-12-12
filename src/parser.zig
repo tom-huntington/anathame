@@ -62,6 +62,8 @@ pub const Instruction = union(enum) {
     debug: struct { function: *const Instruction, x: Format, y: Format, o: Format },
     /// `Assert f`: the identity, failing unless every element of f's result is non-zero.
     assert: *const Instruction,
+    /// `Dump f`, `Dump.str f`, ...: the identity, printing f's result on its argument.
+    dump: struct { function: *const Instruction, format: Format },
     /// `Print,"msg" f`: print `message` as a string, then call f.
     print: struct { function: *const Instruction, message: @import("runtime.zig").Value },
     /// `Diskcache f`: f, cached on disk under a hash of `code` (the source of f) and the inputs.
@@ -1490,6 +1492,15 @@ fn bindFunctionsReporting(a: std.mem.Allocator, input: []const Instruction, lift
             const function = try a.create(Instruction);
             function.* = operand;
             try result.append(a, .{ .assert = function });
+        } else if (@import("primitives.zig").dumpFormat(name)) |format| {
+            const operand = result.pop() orelse return error.ExpectedFunction;
+            if (instruction == .partial or @import("runtime.zig").functionArity(operand) != 1) {
+                std.debug.print("`Dump f` takes a monadic function.\n", .{});
+                return error.WrongNumberOfArguments;
+            }
+            const function = try a.create(Instruction);
+            function.* = operand;
+            try result.append(a, .{ .dump = .{ .function = function, .format = format } });
         } else if (@import("primitives.zig").debugFormats(name)) |formats| {
             const operand = result.pop() orelse return error.ExpectedFunction;
             const arity = @import("runtime.zig").functionArity(operand) orelse return error.ExpectedFunction;
