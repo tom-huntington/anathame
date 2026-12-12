@@ -242,19 +242,42 @@ pub fn fixrank(a: std.mem.Allocator, x: Value, rank_: Value) !Value {
 /// with a single hole `x` fills it whole. A scalar is written as a number (`-2.5`, as `to_string`), a vector
 /// as the string of its code points: `[1 3] |> format,"_ to _"` is `"1 to 3"`.
 pub fn format(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
-    return formatHoles(a, x, pattern, &.{'_'});
+    return formatHoles(a, x, pattern, .underscore);
 }
 
 /// `format` whose holes are `{}` rather than `_`: `[1 3] |> format.braces,"{} to {}"` is `"1 to 3"`.
+/// A hole may name a type: `{s}` writes a scalar as the character of its code point rather than as a
+/// number, so `[72 105] |> format.braces,"{s}{s}"` is `"Hi"`; a vector is a string either way.
 pub fn @"format.braces"(a: std.mem.Allocator, x: Value, pattern: Value) !Value {
-    return formatHoles(a, x, pattern, &.{ '{', '}' });
+    return formatHoles(a, x, pattern, .braces);
 }
 
-/// `format` with each occurrence of `hole` in `pattern` as a hole.
-fn formatHoles(a: std.mem.Allocator, x: Value, pattern: Value, hole: []const f64) !Value {
+const HoleSyntax = enum { underscore, braces };
+
+/// A hole of a format string: where it starts, how long it is, and whether it writes a scalar as a character.
+const Hole = struct { at: usize, len: usize, character: bool };
+
+/// The first hole of `text` in `syntax`: `_`, or `{}` and `{s}`.
+fn nextHole(text: []const f64, syntax: HoleSyntax) ?Hole {
+    for (text, 0..) |c, i| switch (syntax) {
+        .underscore => if (c == '_') return .{ .at = i, .len = 1, .character = false },
+        .braces => {
+            if (c != '{') continue;
+            const after = text[i + 1 ..];
+            if (after.len >= 1 and after[0] == '}') return .{ .at = i, .len = 2, .character = false };
+            if (after.len >= 2 and after[0] == 's' and after[1] == '}') return .{ .at = i, .len = 3, .character = true };
+        },
+    };
+    return null;
+}
+
+/// `format` with the holes of `pattern` written in `syntax`.
+fn formatHoles(a: std.mem.Allocator, x: Value, pattern: Value, syntax: HoleSyntax) !Value {
     if (pattern.tuple != null) return error.ExpectedArray;
     if (pattern.shape.len > 1) return error.InvalidInput;
-    const holes = std.mem.count(f64, pattern.data, hole);
+    var holes: usize = 0;
+    var scan = pattern.data;
+    while (nextHole(scan, syntax)) |hole| : (holes += 1) scan = scan[hole.at + hole.len ..];
     const items: []const Value = if (holes == 1) &.{x} else if (x.tuple) |elements| elements else try leadingRows(a, x);
     if (items.len != holes) {
         std.debug.print("FormatMismatch: the format string has {d} holes but got {d} values\n", .{ holes, items.len });
@@ -264,11 +287,11 @@ fn formatHoles(a: std.mem.Allocator, x: Value, pattern: Value, hole: []const f64
     defer text.deinit(a);
     var rest = pattern.data;
     for (items) |item| {
-        const at = std.mem.indexOf(f64, rest, hole).?;
-        try text.appendSlice(a, rest[0..at]);
-        rest = rest[at + hole.len ..];
+        const hole = nextHole(rest, syntax).?;
+        try text.appendSlice(a, rest[0..hole.at]);
+        rest = rest[hole.at + hole.len ..];
         if (item.tuple != null or item.shape.len > 1) return error.InvalidInput;
-        if (item.shape.len == 1) {
+        if (item.shape.len == 1 or hole.character) {
             try text.appendSlice(a, item.data);
             continue;
         }
