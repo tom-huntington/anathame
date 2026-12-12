@@ -308,7 +308,9 @@ fn define(a: std.mem.Allocator, name: []const u8, source_body: []const u8, names
             return error.InvalidSyntax;
         }
         break :blk body[0];
-    } else if (body.len == 1 and (body[0] == .literal or (body[0] == .scope and body[0].scope.default_arguments != null))) body[0] else (try singleFunction(a, body)) orelse {
+    } else if (body.len == 1 and (body[0] == .literal or (body[0] == .scope and body[0].scope.default_arguments != null))) body[0]
+    // A standard-library HOF applied to its operand, as in `Eachl \\ ...`, expands to a scope of known arity.
+    else if (body.len == 1 and body[0] == .scope and body[0].scope.macro_definition == null) body[0] else (try singleFunction(a, body)) orelse {
         reportAt(source_body, "Invalid declaration for '{s}': expected a constant, a single function, or a combination of functions with an explicit arity.\nTo declare a unary function, write: {s} =\\ {s} ...\n", .{ name, name, declaration });
         return error.InvalidSyntax;
     };
