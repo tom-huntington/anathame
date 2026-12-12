@@ -605,8 +605,11 @@ fn evaluateScopeImpl(memory: *ReservedBumpAllocator, instructions: []const @impo
             if (err == error.InvalidInput) {
                 std.debug.print("InvalidInput in {s}\n  x: ", .{name});
                 printDiagnosticValue(first_argument);
-                std.debug.print("\n  y: ", .{});
-                printDiagnosticValue(right_argument);
+                // Monadic primitives receive x again as y; only show y when it is a real operand.
+                if (instruction == .partial or @import("primitives.zig").arity(name) != 1) {
+                    std.debug.print("\n  y: ", .{});
+                    printDiagnosticValue(right_argument);
+                }
                 std.debug.print("\n", .{});
             }
             return err;

@@ -70,12 +70,16 @@ pub fn round(a: std.mem.Allocator, x: Value, _: Value) !Value {
 }
 
 /// Radical (square-free kernel) of each element: the product of its distinct prime factors.
-/// `[72 1000 30 1] |> radical` is `[6 10 30 1]`. Elements must be positive integers.
+/// `[72 1000 30 1 0] |> radical` is `[6 10 30 1 0]`. Elements must be non-negative integers; 0 stays 0.
 pub fn radical(a: std.mem.Allocator, x: Value, _: Value) !Value {
     if (x.tuple != null) return error.InvalidInput;
     const data = try a.alloc(f64, x.data.len);
     for (x.data, data) |item, *output| {
-        if (!(item >= 1) or item != @floor(item) or item > 9007199254740992) return error.InvalidInput;
+        if (!(item >= 0) or item != @floor(item) or item > 9007199254740992) return error.InvalidInput;
+        if (item == 0) {
+            output.* = 0;
+            continue;
+        }
         var n: u64 = @intFromFloat(item);
         var result: u64 = 1;
         var p: u64 = 2;

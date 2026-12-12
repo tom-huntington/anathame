@@ -228,7 +228,7 @@ The standard library's `prepend` (and `cons`) is `Flip adjoin.comp`: `prepend,0`
 `inv` takes the reciprocal of each element (`[2 4] |> inv` is `[0.5 0.25]`); `inv.mat` instead inverts each trailing 2x2 or 3x3 matrix (`[1_2 3_4] |> inv.mat` is `[¯2_1 1.5_¯0.5]`).
 `pseudoinverse` is the Moore–Penrose pseudoinverse of each trailing m×n matrix, an n×m matrix (computed by SVD; singular values below max(m,n)·ε·σ_max count as zero): `[1_2 2_4] |> pseudoinverse` is `[0.04_0.08 0.08_0.16]`.
 `round` rounds each element to the nearest integer, halves away from zero (`[1.5 ¯2.5 0.4] |> round` is `[2 ¯3 0]`).
-`radical` is the radical (square-free kernel) of each element, the product of its distinct prime factors (`[72 1000 30 1] |> radical` is `[6 10 30 1]`); elements must be positive integers.
+`radical` is the radical (square-free kernel) of each element, the product of its distinct prime factors (`[72 1000 30 1 0] |> radical` is `[6 10 30 1 0]`); elements must be non-negative integers, and 0 stays 0.
 `power` raises `x` to the power `y` elementwise (`2 [1 2 3] |> power` is `[2 4 8]`).
 `log` is the logarithm of `x` in base `y` elementwise (`[8 9] [2 3] |> log` is `[3 2]`).
 `ApplyUnder` undoes `log,b` with its anti inverse `Flip,b power` (`b` raised to the result), and `Flip,b power` with `log,b`: `ApplyUnder add,1 log,2` on `[4 8]` is `[8 16]`.
